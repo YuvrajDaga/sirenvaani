@@ -60,7 +60,9 @@ export async function sarvamSay(text) {
 
 // ---- Microphone -> Sarvam speech-to-text (Saaras) ----
 const SPEECH_LEVEL = 0.02; // lowest loudness that can count as speaking (raised automatically in a noisy room)
-const SPEECH_RUN_MS = 150; // speech = loud this long without a break (a quick "Haan" is ~250 ms; a click or a knock is shorter)
+const SPEECH_RUN_MS = 100; // a sound counts as speech after 100 ms (every spoken syllable is longer; a click is not).
+// Fixed level 0.02, the same that heard Yuvraj's voice before. (An "auto room-noise" level was tried on 28 Nov and
+// REMOVED: it measured the first 0.3 s, and people start talking at once, so it took their voice as noise.)
 const SILENCE_MS = 1200; // stop after this much quiet once speech started
 const NO_SPEECH_MS = 9000;
 const MAX_MS = 20000; // hard stop well under Sarvam's 30 s limit (a timer, so it also works in a background tab)
@@ -68,8 +70,16 @@ const MAX_EMPTY = 3; // after 3 noise-only recordings in a row, stop hands-free 
 
 // While the app itself is speaking, the mic must stay closed (otherwise it hears its own read-back).
 let appTalking = false;
-export function setAppTalking(on) {
-  appTalking = on;
+let talkId = 0;
+/** on=true returns an id; pass that id back with on=false. Only the newest message can reopen the mic. */
+export function setAppTalking(on, id) {
+  if (on) {
+    appTalking = true;
+    talkId += 1;
+    return talkId;
+  }
+  if (id === undefined || id === talkId) appTalking = false;
+  return talkId;
 }
 let emptyInRow = 0;
 
@@ -125,8 +135,6 @@ export function useSarvamSpeech({ onFinal }) {
     let spoke = false;
     let lastLoud = 0;
     let runStart = 0; // when the current unbroken loud stretch began
-    let floor = 0; // background noise level, measured in the first 300 ms
-    let floorN = 0;
     let timer = 0;
     let hardStop = 0;
     let done = false;
@@ -146,9 +154,7 @@ export function useSarvamSpeech({ onFinal }) {
       for (const v of data) sum += v * v;
       const level = Math.sqrt(sum / data.length);
       const now = Date.now();
-      if (now - t0 < 300 && !runStart) { floor += level; floorN += 1; }
-      const threshold = Math.min(0.08, Math.max(SPEECH_LEVEL, floorN ? (floor / floorN) * 2.5 : SPEECH_LEVEL));
-      if (level > threshold) {
+      if (level > SPEECH_LEVEL) {
         if (!runStart || now - lastLoud > 150) runStart = now; // a gap of more than 150 ms starts a new stretch
         lastLoud = now;
         if (!spoke && now - runStart >= SPEECH_RUN_MS) {

@@ -153,11 +153,11 @@ export default function App() {
     const clip = clipFor(spoken);
     // Pre-recorded clips for fixed sentences; Sarvam speaks the crew's own numbers live.
     // The mic stays closed while the app talks (setAppTalking); a recording in progress is dropped.
-    setAppTalking(true);
+    const talk = setAppTalking(true);
     const p = clip === 'check' && sarvamRef.current ? (stopClips(), sarvamSay(spoken)) : playClip(clip);
     setSpeaking(true);
     lastClip.current = p.finally(() => {
-      setAppTalking(false);
+      setAppTalking(false, talk);
       setSpeaking(false);
     });
   }, []);
