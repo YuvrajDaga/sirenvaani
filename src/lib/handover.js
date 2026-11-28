@@ -9,10 +9,14 @@ const SPOKEN_KEYS = ['sex', 'age', 'bp', 'pulse', 'spo2', 'eta'];
 
 /** "Male. Age 35. Blood pressure 80 by 50. Pulse 128. Oxygen 94. 8 minute mein. Kya yeh sahi hai?"
  *  short=false reads every field (used by the recorded 30-second demo, whose voice clip says the full version). */
-export function readbackText(card, keys, { short = true } = {}) {
+const MISSING_NAMES = { bp: 'Blood pressure', pulse: 'Pulse', spo2: 'Oxygen' };
+export function readbackText(card, keys, { short = true, missing = false } = {}) {
   let use = ORDER.filter((k) => keys.includes(k) && card[k]);
   if (short && use.some((k) => SPOKEN_KEYS.includes(k))) use = use.filter((k) => SPOKEN_KEYS.includes(k));
   const parts = use.map((k) => spokenValue(k, card[k].value, short));
+  // Never let a reading silently disappear: say which ones were not heard.
+  const miss = missing ? Object.keys(MISSING_NAMES).filter((k) => !card[k]) : [];
+  if (miss.length) parts.push(`${miss.map((k) => MISSING_NAMES[k]).join(', ')} nahi suna`);
   return parts.length ? `${parts.join('. ')}. Kya yeh sahi hai?` : '';
 }
 

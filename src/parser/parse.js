@@ -43,7 +43,7 @@ const RE = {
   etaKey: rx(`${kw('eta|ईटीए')}${SEP}${N}`),
   female: rx(kw(FEMALE)),
   male: rx(kw(MALE)),
-  location: /(?<![a-z])nh\s*-?\s*(\d{1,3}[a-z]?)(?![a-z0-9])|एनएच\s*-?\s*(\d{1,3})/iu,
+  location: /(?<![a-z])(?:nh|national\s*highway|neshnal\s*hai\s*way|राष्ट्रीय\s*राजमार्ग|नेशनल\s*हाईवे)\s*(?:no\.?\s*|number\s*)?-?\s*(\d{1,3}[a-z]?)(?![a-z0-9])|एनएच\s*-?\s*(\d{1,3})/iu,
   confirm: rx(`^${kw('haan(?:\\s*ji)?|haa|han|ji\\s*haan|yes|confirm|theek|thik|हाँ|हां|जी\\s*हाँ|जी\\s*हां|ठीक')}`),
   // Note: a bare "sahi hai" is NOT a confirmation: it is usually the mic hearing the end of the app's own
   // read-back ("...Kya yeh sahi hai?"). "Haan, sahi hai" still confirms because it starts with "haan".
@@ -163,11 +163,14 @@ export function parse(rawText) {
   if (treatments.length) fields.treatment = { value: treatments, display: treatments.join(', '), heard: treatments.join(', '), valid: true };
 
   const hasFields = Object.keys(fields).length > 0;
-  const denies = RE.deny.test(text);
+  // "Nahi", "galat hai", "saare number galat hai", "yeh sahi nahi hai": wrong-words anywhere, not only at the start.
+  const denies = RE.deny.test(text) || /(?:^|\s)(?:galat|galt|wrong|incorrect|गलत|ग़लत)(?=\s|$|[.,!?])|sahi\s*nahi|theek\s*nahi|सही\s*नहीं/iu.test(text);
+  const allWrong = denies && /(?:saare|sare|saari|sab|sabhi|all|पूरे|सारे|सब)\s/iu.test(text);
   // A confirmation must be short ("Haan", "Haan, sahi hai", "Yes, bhej do"). Long sentences are never a Haan.
   const confirms = RE.confirm.test(text) && text.split(/\s+/).length <= 4 && !/kya\s*(?:yeh|ye)|क्या/.test(text);
   let intent = 'none';
   if (hasFields) intent = denies ? 'correction' : 'data';
+  else if (allWrong) intent = 'denyAll';
   else if (denies) intent = 'deny';
   else if (confirms) intent = 'confirm';
 

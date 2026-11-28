@@ -3,7 +3,7 @@ import { Zap, Languages, KeyRound, ShieldCheck, Radio, Volume2, Check, X, Keyboa
 import { parse } from './parser/parse.js';
 import { FIELD_LABELS } from './parser/vitals.js';
 import { useSpeech } from './lib/useSpeech.js';
-import { sarvamAvailable, sarvamSay, stopSarvamVoice, useSarvamSpeech, setAppTalking } from './lib/sarvamClient.js';
+import { sarvamAvailable, sarvamSay, stopSarvamVoice, useSarvamSpeech, setAppTalking, setPauseForStage } from './lib/sarvamClient.js';
 import { chime, createSiren, playClip, preloadClips, stopClips, clipLength } from './lib/audio.js';
 import { readbackText, repeatText, whatsappText, isRoadAccident } from './lib/handover.js';
 import Art from './components/Art.jsx';
@@ -47,6 +47,7 @@ function clipFor(spoken) {
   if (spoken === DEMO_READBACK) return 'readback_demo';
   if (spoken === FIX_READBACK) return 'readback_fix';
   if (/\d/.test(spoken)) return 'check'; // has the crew's own numbers: spoken live, e.g. "Blood pressure 90 by 7 suna…"
+  if (/poori details|haan ya nahi/i.test(spoken)) return 'check'; // spoken live (no recorded clip for these)
   if (/dobara|saaf nahi/i.test(spoken)) return 'repeat';
   if (/kaunsa/i.test(spoken)) return 'which';
   if (/bhej diya/i.test(spoken)) return 'sent';
@@ -127,6 +128,7 @@ export default function App() {
     if (window.location.hash === '#demo') setTimeout(() => runDemoRef.current?.(), 600);
   }, []);
   const runDemoRef = useRef(null);
+  useEffect(() => setPauseForStage(stage), [stage]); // longer pause allowed while giving details
   const toggleVoice = () => {
     const next = !voiceOn;
     setVoiceOn(next);
@@ -177,8 +179,10 @@ export default function App() {
         say(r.text, r.spoken);
         return;
       }
-      const pending = keys ?? Object.keys(cardNow).filter((k) => cardNow[k].status === 'pending');
-      const text = readbackText(cardNow, pending, { short: !demoRef.current });
+      // Full read-back (after the staff finish speaking) = every value on the card, so nothing said earlier
+      // is left out. A correction reads back only the changed value.
+      const pending = keys ?? Object.keys(cardNow).filter((k) => cardNow[k].status !== 'confirmed' || !demoRef.current);
+      const text = readbackText(cardNow, pending, { short: !demoRef.current, missing: !keys && !demoRef.current });
       setReadKeys(pending);
       setStage('readback');
       if (!text) {
@@ -226,11 +230,16 @@ export default function App() {
 
       if (st === 'readback' || st === 'correction') {
         if (p.intent === 'confirm') return confirmAndSend();
+        if (p.intent === 'denyAll') {
+          setStage('capture');
+          setReadback('');
+          return say('OK. Say all the patient details again.', 'Theek hai. Poori details dobara boliye.');
+        }
         if (p.intent === 'deny') {
           setStage('correction');
           return say('Which value is wrong? Say only that value, e.g. “BP 90 by 60”.', 'Kaunsa galat hai? Sirf woh boliye.');
         }
-        if (p.intent === 'none') return say('I did not catch a value, Haan or Naa. Please repeat.', 'Dobara boliye');
+        if (p.intent === 'none') return say('Say “Haan” if it is correct, or “Nahi” and the right number.', 'Haan ya nahi boliye.');
         // One-field correction: values already read back (and not disputed) become confirmed.
         const base = {};
         for (const [k, f] of Object.entries(c)) {
@@ -287,7 +296,7 @@ export default function App() {
     (text, confidence, source) => {
       const fromMic = source === 'Mic' || source === 'Browser mic';
       // Echo guard: if the mic picked up the app's own read-back from the speakers, ignore it and listen again.
-      if (fromMic && /^\W*sahi\s*hai\W*$|kya\s*(?:yeh|ye)\s*sahi|क्या\s*(?:यह|ये)\s*सही|bhej diya|भेज दिया|kaunsa|कौनसा|कौन सा|sirf (?:woh|vo)|dobara boliye|saaf nahi suna/i.test(text)) {
+      if (fromMic && /^\W*sahi\s*hai\W*$|haan ya nahi boliye|poori details dobara|kya\s*(?:yeh|ye)\s*sahi|क्या\s*(?:यह|ये)\s*सही|bhej diya|भेज दिया|kaunsa|कौनसा|कौन सा|sirf (?:woh|vo)|dobara boliye|saaf nahi suna/i.test(text)) {
         setHeard({ text, confidence, source: 'ignored: app voice heard by the mic' });
         if (stateRef.current.stage !== 'sent') setTimeout(() => speechRef.current?.start(), 600);
         return;

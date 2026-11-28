@@ -258,3 +258,34 @@ describe('his real mic sentences (28 Nov)', () => {
     expect(odd.spoken).toBe('Blood pressure 90 by 7 suna, yeh sahi nahi lagta. Dobara boliye.');
   });
 });
+
+// 28 Nov 2026 (evening): from Yuvraj's live tries
+import { readbackText } from '../src/lib/handover.js';
+describe('wrong-words anywhere, and a read-back that never hides a reading', () => {
+  it('"saare number galat hai" = everything is wrong, start again', () => {
+    expect(parse('saare number galat hai').intent).toBe('denyAll');
+    expect(parse('sab galat hai').intent).toBe('denyAll');
+  });
+  it('"galat hai" / "yeh sahi nahi hai" = wrong (not "please repeat")', () => {
+    expect(parse('galat hai').intent).toBe('deny');
+    expect(parse('yeh sahi nahi hai').intent).toBe('deny');
+    expect(parse('Haan').intent).toBe('confirm');
+  });
+  it('full read-back reads every number and says which reading was not heard', () => {
+    const card = { sex: { value: 'M' }, age: { value: 35 }, spo2: { value: 94 }, eta: { value: 8 } };
+    expect(readbackText(card, Object.keys(card), { missing: true }))
+      .toBe('Male. Age 35. Oxygen 94. 8 minute mein. Blood pressure, Pulse nahi suna. Kya yeh sahi hai?');
+  });
+});
+describe('highway said in full (28 Nov)', () => {
+  it('"National Highway fifty four" -> NH-54, and his full sentence is read completely', () => {
+    const f = parse('Road accident, male paintis, head injury, BP assi by pachaas, pulse ek sau athaees, oxygen chauranve, oxygen start kiya hai, aath minute mein pahunchenge, National Highway fifty four.').fields;
+    expect(f.location.value).toBe('NH-54');
+    expect(f.bp.value).toEqual({ sys: 80, dia: 50 });
+    expect(f.pulse.value).toBe(128);
+    expect(f.spo2.value).toBe(94);
+    expect(f.age.value).toBe(35);
+    expect(f.eta.value).toBe(8);
+    expect(f.treatment.value).toEqual(['Oxygen started']);
+  });
+});
