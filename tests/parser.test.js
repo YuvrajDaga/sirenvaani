@@ -289,3 +289,32 @@ describe('highway said in full (28 Nov)', () => {
     expect(f.treatment.value).toEqual(['Oxygen started']);
   });
 });
+describe('first aid said naturally (28 Nov, his live sentence)', () => {
+  const tr = (s) => parse(s).fields.treatment?.value || [];
+  it('his exact words are all caught', () => {
+    const f = parse('National Highway fifty four road accident male paintis head injury BP assi by pachaas pulse ek sau athaees oxygen chauranve oxygen humne start kar diya hai aur hum aath minute mein pahunchne wale hain.').fields;
+    expect(f.location.value).toBe('NH-54');
+    expect(f.treatment.value).toEqual(['Oxygen started']);
+    expect(f.bp.value).toEqual({ sys: 80, dia: 50 });
+    expect(f.pulse.value).toBe(128);
+    expect(f.spo2.value).toBe(94);
+    expect(f.eta.value).toBe(8);
+  });
+  it('other natural ways', () => {
+    expect(tr('humne oxygen laga diya')).toEqual(['Oxygen started']);
+    expect(tr('oxygen de diya hai')).toEqual(['Oxygen started']);
+    expect(tr('oxygen start kiya')).toEqual(['Oxygen started']);
+    expect(tr('O2 chalu kar diya')).toEqual(['Oxygen started']);
+  });
+  it('"not given" is never recorded as given', () => {
+    expect(tr('oxygen nahi diya')).toEqual([]);
+    expect(tr('oxygen abhi nahi lagaya')).toEqual([]);
+    expect(tr('oxygen chauranve')).toEqual([]);
+  });
+  it('read-back says the highway and the first aid too', () => {
+    const p = parse('National Highway fifty four road accident male paintis head injury BP assi by pachaas pulse ek sau athaees oxygen chauranve oxygen humne start kar diya hai aur hum aath minute mein pahunchne wale hain.');
+    const card = Object.fromEntries(Object.entries(p.fields).map(([k, v]) => [k, { ...v, status: 'pending' }]));
+    expect(readbackText(card, Object.keys(card), { missing: true }))
+      .toBe('NH 54. Male. Age 35. Blood pressure 80 by 50. Pulse 128. Oxygen 94. Oxygen started. 8 minute mein. Kya yeh sahi hai?');
+  });
+});

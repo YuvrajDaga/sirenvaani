@@ -26,7 +26,8 @@ export async function transcribe(buf, mime = 'audio/webm') {
 export async function speak(text) {
   const body = {
     text,
-    language_code: 'hi-IN',
+    // en-IN: the voice says exactly what is on screen (hi-IN turned "80 by 50" into "assi by pachaas" and "Male" into "Mail").
+    language_code: process.env.SARVAM_TTS_LANG || 'en-IN',
     model: process.env.SARVAM_TTS_MODEL || 'bulbul:v3',
     pace: Number(process.env.SARVAM_TTS_PACE || 1.25),
     speech_sample_rate: 16000,

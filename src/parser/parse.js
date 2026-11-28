@@ -73,7 +73,9 @@ const INJURIES = [
 ];
 
 const TREATMENTS = [
-  ['Oxygen started', /(?:oxygen|o2|ऑक्सीजन|ऑक्सिजन)\s*(?:(?:mask|mein|me|main|ko|bhi|मास्क|में|को|भी)\s*)*(?:started|start|on|given|chalu|shuru|lagaya|lagayi|laga\s*diya|diya|de\s*diya|शुरू|चालू|लगाया|लगा\s*दिया|दिया|दे\s*दिया|दी|स्टार्टेड|स्टार्ट|ऑन)|(?:started|on)\s*oxygen/iu],
+  // Up to 3 words may sit between "oxygen" and "start" ("oxygen humne start kar diya hai"), but never a "not"
+  // word ("oxygen nahi diya" must NOT count as given).
+  ['Oxygen started', /(?:oxygen|o2|ऑक्सीजन|ऑक्सिजन)(?:\s+(?!(?:nahi|nahin|nai|not|no|mat|na|नहीं|नही|मत)(?:\s|$))[\p{L}\p{M}]+){0,3}?\s+(?:started|start|on|given|chalu|shuru|lagaya|lagayi|laga\s*diya|laga\s*di|diya|de\s*diya|de\s*di|शुरू|चालू|लगाया|लगा\s*दिया|दिया|दे\s*दिया|दी|स्टार्टेड|स्टार्ट|ऑन)(?![\p{L}\p{M}])|(?:started|on|lagaya|laga\s*diya|de\s*diya|diya)\s*(?:the\s+)?oxygen|(?:humne|hamne|maine)\s+oxygen\s+(?:laga|de|start|chalu|shuru)/iu],
   ['IV fluids started', /\biv\b|i\.v\.|\bdrip\b|saline|\bfluids?\b|ड्रिप|सलाइन/iu],
   ['CPR given', /\bcpr\b|सीपीआर/iu],
   ['Bandage / dressing', /bandage|dressing|\bpatti\b|पट्टी|ड्रेसिंग/iu],

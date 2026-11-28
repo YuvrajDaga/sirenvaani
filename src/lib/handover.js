@@ -5,7 +5,7 @@ const ORDER = SECTIONS.flatMap((s) => s.keys);
 export const valuesOf = (card) => Object.fromEntries(Object.entries(card).map(([k, f]) => [k, f.value]));
 
 // Short read-back (live): only the values that must be checked by ear. Words like "head injury" stay on screen.
-const SPOKEN_KEYS = ['sex', 'age', 'bp', 'pulse', 'spo2', 'eta'];
+const SPOKEN_KEYS = ['location', 'sex', 'age', 'bp', 'pulse', 'spo2', 'treatment', 'eta'];
 
 /** "Male. Age 35. Blood pressure 80 by 50. Pulse 128. Oxygen 94. 8 minute mein. Kya yeh sahi hai?"
  *  short=false reads every field (used by the recorded 30-second demo, whose voice clip says the full version). */
