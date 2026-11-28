@@ -183,7 +183,7 @@ describe('His mic test 3 (28 Nov)', () => {
 
 describe('Never confirm by mistake', () => {
   it('the app\'s own read-back heard by the mic is NOT a Haan', () => {
-    expect(parse('sahi hai').intent).toBe('confirm');
+    expect(parse('sahi hai').intent).not.toBe('confirm'); // bare 'sahi hai' = echo of the app's own read-back (28 Nov)
     expect(parse('Kya yeh sahi hai?').intent).not.toBe('confirm');
     expect(parse('sahi hai ki nahi ye wala patient ka number').intent).not.toBe('confirm');
     expect(parse('ok').intent).not.toBe('confirm');

@@ -59,10 +59,26 @@ export async function sarvamSay(text) {
 }
 
 // ---- Microphone -> Sarvam speech-to-text (Saaras) ----
-const SPEECH_LEVEL = 0.02; // loudness that counts as speaking
+const SPEECH_LEVEL = 0.02; // lowest loudness that can count as speaking (raised automatically in a noisy room)
+const SPEECH_RUN_MS = 150; // speech = loud this long without a break (a quick "Haan" is ~250 ms; a click or a knock is shorter)
 const SILENCE_MS = 1200; // stop after this much quiet once speech started
 const NO_SPEECH_MS = 9000;
-const MAX_MS = 25000; // Sarvam REST accepts up to 30 s
+const MAX_MS = 20000; // hard stop well under Sarvam's 30 s limit (a timer, so it also works in a background tab)
+const MAX_EMPTY = 3; // after 3 noise-only recordings in a row, stop hands-free instead of looping
+
+// While the app itself is speaking, the mic must stay closed (otherwise it hears its own read-back).
+let appTalking = false;
+export function setAppTalking(on) {
+  appTalking = on;
+}
+let emptyInRow = 0;
+
+/** Short, friendly messages instead of raw service errors (judges and staff see these). */
+function friendly(msg) {
+  if (/duration|30 seconds|too long/i.test(msg || '')) return 'That was too long. Please speak in short parts (under 20 seconds).';
+  if (/rate|limit|429|busy/i.test(msg || '')) return 'Speech service is busy. Wait a moment, or use the typing box.';
+  return 'Could not reach the speech service. Please say it again, or use the typing box.';
+}
 
 /** Same interface as the browser-speech hook: tap to start, stops by itself after a pause. */
 export function useSarvamSpeech({ onFinal }) {
@@ -77,10 +93,13 @@ export function useSarvamSpeech({ onFinal }) {
   const stop = useCallback(() => run.current?.finish(), []);
   const cancel = useCallback(() => run.current?.cancel(), []);
 
+  const starting = useRef(false); // set at once, so two quick start() calls cannot open two recordings
   const start = useCallback(async () => {
-    if (run.current) return;
+    if (run.current || starting.current || appTalking) return;
+    starting.current = true;
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       setError('This browser cannot record audio. Use Chrome or Edge, or the typing box.');
+      starting.current = false;
       return;
     }
     setError('');
@@ -89,6 +108,7 @@ export function useSarvamSpeech({ onFinal }) {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     } catch {
       setError('Microphone is blocked. Click the lock icon in the address bar, allow the microphone, then tap again.');
+      starting.current = false;
       return;
     }
     const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find((t) => MediaRecorder.isTypeSupported?.(t)) || '';
@@ -104,31 +124,39 @@ export function useSarvamSpeech({ onFinal }) {
     const t0 = Date.now();
     let spoke = false;
     let lastLoud = 0;
-    let raf = 0;
+    let runStart = 0; // when the current unbroken loud stretch began
+    let floor = 0; // background noise level, measured in the first 300 ms
+    let floorN = 0;
+    let timer = 0;
+    let hardStop = 0;
     let done = false;
     let discard = false;
 
     const finish = () => {
       if (done) return;
       done = true;
-      cancelAnimationFrame(raf);
+      clearInterval(timer);
+      clearTimeout(hardStop);
       if (rec.state !== 'inactive') rec.stop();
     };
     const tick = () => {
+      if (appTalking) { discard = true; return finish(); } // the app started speaking: drop this recording
       analyser.getFloatTimeDomainData(data);
       let sum = 0;
       for (const v of data) sum += v * v;
       const level = Math.sqrt(sum / data.length);
       const now = Date.now();
-      if (level > SPEECH_LEVEL) {
+      if (now - t0 < 300 && !runStart) { floor += level; floorN += 1; }
+      const threshold = Math.min(0.08, Math.max(SPEECH_LEVEL, floorN ? (floor / floorN) * 2.5 : SPEECH_LEVEL));
+      if (level > threshold) {
+        if (!runStart || now - lastLoud > 150) runStart = now; // a gap of more than 150 ms starts a new stretch
         lastLoud = now;
-        if (!spoke) {
+        if (!spoke && now - runStart >= SPEECH_RUN_MS) {
           spoke = true;
           setHearing(true);
         }
       }
-      if ((spoke && now - lastLoud > SILENCE_MS) || (!spoke && now - t0 > NO_SPEECH_MS) || now - t0 > MAX_MS) return finish();
-      raf = requestAnimationFrame(tick);
+      if ((spoke && now - lastLoud > SILENCE_MS) || (!spoke && now - t0 > NO_SPEECH_MS)) finish();
     };
 
     rec.onstop = async () => {
@@ -151,10 +179,18 @@ export function useSarvamSpeech({ onFinal }) {
         const r = await fetch('/api/stt', { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob });
         const j = await r.json().catch(() => ({}));
         setInterim('');
-        if (!r.ok) return setError(j.error || 'Speech service error. Try again, or use the typing box.');
+        if (!r.ok) return setError(friendly(j.error));
         // Empty result = only noise was recorded (a beep, a door, the app's own voice fading out).
         // Stay quiet instead of showing an error; hands-free simply listens again.
-        if (!j.text) return undefined;
+        if (!j.text) {
+          emptyInRow += 1;
+          if (emptyInRow >= MAX_EMPTY) {
+            emptyInRow = 0;
+            return setError('Too much background noise. Tap the mic and speak close to it.');
+          }
+          return undefined;
+        }
+        emptyInRow = 0;
         onFinalRef.current?.(j.text, null);
       } catch {
         setInterim('');
@@ -163,10 +199,12 @@ export function useSarvamSpeech({ onFinal }) {
     };
 
     run.current = { finish, cancel: () => { discard = true; finish(); } };
+    starting.current = false;
     rec.start(250);
     setListening(true);
     setInterim('');
-    raf = requestAnimationFrame(tick);
+    timer = setInterval(tick, 50);
+    hardStop = setTimeout(finish, MAX_MS);
   }, []);
 
   const toggle = useCallback(() => (run.current ? stop() : start()), [start, stop]);

@@ -44,7 +44,9 @@ const RE = {
   female: rx(kw(FEMALE)),
   male: rx(kw(MALE)),
   location: /(?<![a-z])nh\s*-?\s*(\d{1,3}[a-z]?)(?![a-z0-9])|एनएच\s*-?\s*(\d{1,3})/iu,
-  confirm: rx(`^${kw('haan(?:\\s*ji)?|haa|han|ji\\s*haan|yes|confirm|sahi|theek|thik|हाँ|हां|जी\\s*हाँ|जी\\s*हां|सही|ठीक')}`),
+  confirm: rx(`^${kw('haan(?:\\s*ji)?|haa|han|ji\\s*haan|yes|confirm|theek|thik|हाँ|हां|जी\\s*हाँ|जी\\s*हां|ठीक')}`),
+  // Note: a bare "sahi hai" is NOT a confirmation: it is usually the mic hearing the end of the app's own
+  // read-back ("...Kya yeh sahi hai?"). "Haan, sahi hai" still confirms because it starts with "haan".
   deny: rx(`^${kw('nahi(?:\\s*ji)?|nahin|nai|na|no|nope|galat|wrong|incorrect|correction|cancel|नहीं|नही|ना|गलत|ग़लत')}`),
 };
 

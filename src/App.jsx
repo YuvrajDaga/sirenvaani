@@ -3,7 +3,7 @@ import { Zap, Languages, KeyRound, ShieldCheck, Radio, Volume2, Check, X, Keyboa
 import { parse } from './parser/parse.js';
 import { FIELD_LABELS } from './parser/vitals.js';
 import { useSpeech } from './lib/useSpeech.js';
-import { sarvamAvailable, sarvamSay, stopSarvamVoice, useSarvamSpeech } from './lib/sarvamClient.js';
+import { sarvamAvailable, sarvamSay, stopSarvamVoice, useSarvamSpeech, setAppTalking } from './lib/sarvamClient.js';
 import { chime, createSiren, playClip, preloadClips, stopClips, clipLength } from './lib/audio.js';
 import { readbackText, repeatText, whatsappText, isRoadAccident } from './lib/handover.js';
 import Art from './components/Art.jsx';
@@ -152,9 +152,14 @@ export default function App() {
     }
     const clip = clipFor(spoken);
     // Pre-recorded clips for fixed sentences; Sarvam speaks the crew's own numbers live.
+    // The mic stays closed while the app talks (setAppTalking); a recording in progress is dropped.
+    setAppTalking(true);
     const p = clip === 'check' && sarvamRef.current ? (stopClips(), sarvamSay(spoken)) : playClip(clip);
     setSpeaking(true);
-    lastClip.current = p.finally(() => setSpeaking(false));
+    lastClip.current = p.finally(() => {
+      setAppTalking(false);
+      setSpeaking(false);
+    });
   }, []);
 
   const flashKeys = (keys) => {
@@ -282,7 +287,7 @@ export default function App() {
     (text, confidence, source) => {
       const fromMic = source === 'Mic' || source === 'Browser mic';
       // Echo guard: if the mic picked up the app's own read-back from the speakers, ignore it and listen again.
-      if (fromMic && /kya\s*(?:yeh|ye)\s*sahi|क्या\s*(?:यह|ये)\s*सही|bhej diya|भेज दिया|kaunsa|कौनसा|कौन सा|sirf (?:woh|vo)|dobara boliye|saaf nahi suna/i.test(text)) {
+      if (fromMic && /^\W*sahi\s*hai\W*$|kya\s*(?:yeh|ye)\s*sahi|क्या\s*(?:यह|ये)\s*सही|bhej diya|भेज दिया|kaunsa|कौनसा|कौन सा|sirf (?:woh|vo)|dobara boliye|saaf nahi suna/i.test(text)) {
         setHeard({ text, confidence, source: 'ignored: app voice heard by the mic' });
         if (stateRef.current.stage !== 'sent') setTimeout(() => speechRef.current?.start(), 600);
         return;
