@@ -44,7 +44,8 @@ export async function sarvamSay(text) {
   // never stops in the middle (one long part took 2.5 s and left a silent gap after the first word).
   const all = text.split(/(?<=[.?!])\s+/).filter(Boolean);
   const parts = [];
-  for (let k = 0; k < all.length; k += 2) parts.push(all.slice(k, k + 2).join(' '));
+  if (all.length) parts.push(all[0]); // first sentence alone: the voice starts in ~0.6 s
+  for (let k = 1; k < all.length; k += 2) parts.push(all.slice(k, k + 2).join(' '));
   const pending = parts.map(fetchVoice);
   for (const p of pending) {
     const url = await p;
