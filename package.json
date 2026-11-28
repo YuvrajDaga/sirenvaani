@@ -1,0 +1,23 @@
+{
+  "name": "sirenvaani",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Voice-first ambulance handover co-pilot for India's 108 crews (Build for Bharat 2026 prototype)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 3000",
+    "build": "vite build",
+    "preview": "vite preview --port 3000",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "lucide-react": "^0.460.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "vite": "^5.4.11",
+    "vitest": "^2.1.8"
+  }
+}

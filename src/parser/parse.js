@@ -1,0 +1,155 @@
+// Rule-based handover parser: spoken Hindi / Hinglish / English ambulance update -> structured fields.
+// Deterministic, no AI model, no network. It never guesses: a number is only taken when it sits
+// right after its field word (BP, pulse, SpO2, age...) and it is then checked for plausibility.
+
+import { NUMBER_WORDS_PATTERN as W, toNumber } from './numbers.js';
+import { plausible, formatValue } from './vitals.js';
+
+const B = '(?<![\\p{L}\\p{M}\\p{N}])'; // start-of-word boundary that also works for Devanagari
+const E = '(?![\\p{L}\\p{M}\\p{N}])'; // end-of-word boundary
+const NUM = `(?:\\d{1,3}|(?:(?:${W}|\\d)\\s+)?(?:sau|सौ)(?:\\s+(?:aur\\s+|और\\s+)?(?:${W}|\\d{1,2}))?|${W})`;
+const N = `${B}(${NUM})${E}`;
+// Filler words allowed between a field word and its number. "ke"/"के" is left out on purpose:
+// "oxygen ke saath" means "with oxygen", not SpO2 60.
+const SEP = `[\\s,:=\\-]*(?:(?:is|was|hai|tha|ka|ki|of|rate|level|reading|है|का|की)[\\s,:=\\-]+)*`;
+const kw = (alts) => `${B}(?:${alts})${E}`;
+const rx = (src) => new RegExp(src, 'iu');
+
+const BP_KEY = 'bp|blood\\s*pressure|बीपी|ब्लड\\s*प्रेशर|रक्तचाप';
+const BY = `\\s*(?:\\/|${B}(?:by|bye|bai|baai|over|upon|bata|batta|बाय|बाई|ओवर|बटा)${E})\\s*`;
+const PULSE_KEY = 'pulse|heart\\s*rate|hr|nabz|nadi|naadi|पल्स|नब्ज़|नब्ज|नाड़ी|हार्ट\\s*रेट';
+const SPO2_KEY =
+  'spo2|sats?|saturation|o2\\s*sat(?:uration)?|oxygen(?:\\s*(?:saturation|level|sat))?|' +
+  'ऑक्सीजन(?:\\s*(?:सैचुरेशन|लेवल))?|ऑक्सिजन|सैचुरेशन|एसपीओ2|एसपीओटू|सैट्स';
+const AGE_KEY = 'age|umar|umra|aayu|उम्र|उमर|आयु';
+const YEARS = 'years?|yrs?|yo|saal|sal|varsh|साल|वर्ष|बरस|ईयर्स|ईयर';
+const MINUTES = 'min|mins|minute|minutes|minat|mint|मिनट|मिनिट';
+// Chrome's Hindi (hi-IN) mode writes English words in Devanagari ("मेल", "फीमेल"), so both spellings are listed.
+const FEMALE = 'female|woman|lady|aurat|mahila|ladki|girl|महिला|औरत|लड़की|स्त्री|फीमेल|लेडी';
+const MALE = 'male|man|aadmi|admi|purush|ladka|boy|gents|पुरुष|आदमी|लड़का|मेल|मैन';
+
+const RE = {
+  bp: rx(`${kw(BP_KEY)}${SEP}${N}${BY}${N}`),
+  bpLoose: rx(`${N}${BY}${N}`),
+  pulse: rx(`${kw(PULSE_KEY)}${SEP}${N}`),
+  spo2: rx(`${kw(SPO2_KEY)}${SEP}${N}(?!\\s*(?:l|lit(?:re|er)s?|lpm|लीटर)${E})\\s*(?:%|percent|per\\s*cent|pratishat|प्रतिशत|परसेंट)?`),
+  ageKey: rx(`${kw(AGE_KEY)}${SEP}${N}`),
+  ageSex: rx(`${kw(`${FEMALE}|${MALE}`)}[\\s,]*${N}`),
+  ageYears: rx(`${N}\\s*${kw(YEARS)}`),
+  etaMin: rx(`${N}\\s*${kw(MINUTES)}`),
+  etaKey: rx(`${kw('eta|ईटीए')}${SEP}${N}`),
+  female: rx(kw(FEMALE)),
+  male: rx(kw(MALE)),
+  location: /(?<![a-z])nh\s*-?\s*(\d{1,3}[a-z]?)(?![a-z0-9])|एनएच\s*-?\s*(\d{1,3})/iu,
+  confirm: rx(`^${kw('haan(?:\\s*ji)?|haa|han|ha|ji\\s*haan|yes|yeah|yep|correct|right|sahi|theek|thik|ok|okay|done|हाँ|हां|हा|जी\\s*हाँ|जी\\s*हां|सही|ठीक')}`),
+  deny: rx(`^${kw('nahi(?:\\s*ji)?|nahin|nai|na|no|nope|galat|wrong|incorrect|correction|cancel|नहीं|नही|ना|गलत|ग़लत')}`),
+};
+
+const INCIDENTS = [
+  ['Road accident', /road\s*(?:traffic\s*)?accident|\brta\b|sadak\s*(?:durghatna|hadsa)|सड़क\s*(?:दुर्घटना|हादसा)|रोड\s*(?:एक्सीडेंट|ऐक्सीडेंट|एक्सिडेंट|ऐक्सिडेंट)|highway\s*accident|bike\s*accident|truck\s*accident|car\s*accident|collision|takkar|टक्कर/iu],
+  ['Accident', /accident|durghatna|दुर्घटना|एक्सीडेंट|ऐक्सीडेंट|एक्सिडेंट|हादसा/iu],
+  ['Fall', /\bfall\b|\bfell\b|gir\s*(?:gaya|gayi|gaye|pada|padi)|गिर\s*(?:गया|गई|गए|पड़ा|पड़ी)/iu],
+  ['Burns', /\bburns?\b|jal\s*(?:gaya|gayi|gaye)|जल\s*(?:गया|गई|गए)|झुलस/iu],
+  ['Chest pain', /chest\s*pain|seene\s*(?:me|mein|main)\s*dard|सीने\s*में\s*दर्द/iu],
+  ['Breathing difficulty', /breathless|difficulty\s*breathing|breathing\s*(?:problem|difficulty)|saans\s*(?:ki\s*)?(?:taklif|problem|nahi)|सांस|साँस/iu],
+  ['Pregnancy / labour', /pregnan|labou?r\s*pain|delivery|prasav|प्रसव|डिलीवरी|गर्भवती/iu],
+  ['Unconscious', /unconscious|behosh|बेहोश/iu],
+  ['Snake bite', /snake\s*bite|saanp|सांप|साँप/iu],
+  ['Poisoning', /poison|zeher|zahar|जहर|ज़हर/iu],
+];
+
+const INJURIES = [
+  ['Head injury', /head\s*(?:injury|trauma)|sir\s*(?:me|mein|main|par|pe)\s*chot|सिर\s*(?:में|पर)\s*चोट|(?:हेड|हैड)\s*(?:इंजरी|इंजुरी|इंज्यूरी)/iu],
+  ['Chest injury', /chest\s*injury|seene\s*(?:me|mein|par)\s*chot|सीने\s*(?:में|पर)\s*चोट/iu],
+  ['Leg injury', /leg\s*injury|pair\s*(?:me|mein|main|par)\s*chot|पैर\s*(?:में|पर)\s*चोट/iu],
+  ['Arm injury', /arm\s*injury|haath\s*(?:me|mein|main|par)\s*chot|हाथ\s*(?:में|पर)\s*चोट/iu],
+  ['Fracture (as reported)', /fracture|haddi\s*(?:toot|tut)|हड्डी\s*टूट|फ्रैक्चर/iu],
+  ['Bleeding', /bleed|khoon\s*(?:beh|nikal|ja)|खून\s*(?:बह|निकल|जा)|रक्तस्राव/iu],
+];
+
+const TREATMENTS = [
+  ['Oxygen started', /(?:oxygen|o2|ऑक्सीजन|ऑक्सिजन)\s*(?:mask\s*|मास्क\s*)?(?:started|start|on|given|chalu|shuru|lagaya|lagayi|laga\s*diya|diya|de\s*diya|शुरू|चालू|लगाया|लगा\s*दिया|दिया|दे\s*दिया|दी|स्टार्टेड|स्टार्ट|ऑन)|(?:started|on)\s*oxygen/iu],
+  ['IV fluids started', /\biv\b|i\.v\.|\bdrip\b|saline|\bfluids?\b|ड्रिप|सलाइन/iu],
+  ['CPR given', /\bcpr\b|सीपीआर/iu],
+  ['Bandage / dressing', /bandage|dressing|\bpatti\b|पट्टी|ड्रेसिंग/iu],
+  ['Splint applied', /splint|स्प्लिंट/iu],
+  ['Cervical collar', /cervical\s*collar|neck\s*collar|c[\s-]?collar|कॉलर/iu],
+];
+
+/** Lower-case, unify Devanagari digits and common spoken spellings (B.P., S P O 2, E.T.A.). */
+export function normalize(text) {
+  return String(text || '')
+    .normalize('NFC')
+    .replace(/[०-९]/g, (d) => String('०१२३४५६७८९'.indexOf(d)))
+    .toLowerCase()
+    .replace(/\bb\s*\.?\s*p\s*\.?(?=\s|\d|$)/g, 'bp ')
+    .replace(/बी\s*\.?\s*पी/g, 'बीपी')
+    .replace(/\bs\s*\.?\s*p\s*\.?\s*o\s*\.?\s*(?:2|two|to)\b/g, 'spo2')
+    .replace(/\bsp\s*0\s*2\b/g, 'spo2')
+    .replace(/एसपीओ\s*(?:2|टू)/g, 'spo2')
+    .replace(/\be\s*\.\s*t\s*\.\s*a\s*\.?/g, 'eta')
+    .replace(/ई\s*टी\s*ए/g, 'ईटीए')
+    .replace(/।/g, ',')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function num(token) {
+  return toNumber(token);
+}
+
+function setField(fields, key, value, heard) {
+  const ok = plausible(key, value);
+  fields[key] = { value, display: formatValue(key, value), heard, valid: ok };
+}
+
+/**
+ * Parse one spoken (or typed) update.
+ * Returns { intent: 'data'|'correction'|'confirm'|'deny'|'none', fields: { key: {value, display, heard, valid} } }
+ */
+export function parse(rawText) {
+  const text = normalize(rawText);
+  const fields = {};
+  let m;
+
+  if ((m = text.match(RE.bp))) setField(fields, 'bp', { sys: num(m[1]), dia: num(m[2]) }, m[0]);
+  else if ((m = text.match(RE.bpLoose))) setField(fields, 'bp', { sys: num(m[1]), dia: num(m[2]) }, m[0]);
+
+  if ((m = text.match(RE.pulse))) setField(fields, 'pulse', num(m[1]), m[0]);
+  if ((m = text.match(RE.spo2))) setField(fields, 'spo2', num(m[1]), m[0].trim());
+
+  if ((m = text.match(RE.ageKey)) || (m = text.match(RE.ageSex)) || (m = text.match(RE.ageYears))) {
+    setField(fields, 'age', num(m[1]), m[0]);
+  }
+
+  if (RE.female.test(text)) fields.sex = { value: 'F', display: 'Female', heard: text.match(RE.female)[0], valid: true };
+  else if (RE.male.test(text)) fields.sex = { value: 'M', display: 'Male', heard: text.match(RE.male)[0], valid: true };
+
+  if ((m = text.match(RE.etaMin)) || (m = text.match(RE.etaKey))) setField(fields, 'eta', num(m[1]), m[0]);
+
+  for (const [label, re] of INCIDENTS) {
+    const hit = text.match(re);
+    if (hit) { fields.incident = { value: label, display: label, heard: hit[0], valid: true }; break; }
+  }
+
+  if ((m = text.match(RE.location))) {
+    const nh = `NH-${(m[1] || m[2]).toUpperCase()}`;
+    fields.location = { value: nh, display: nh, heard: m[0], valid: true };
+  }
+
+  const injuries = INJURIES.filter(([, re]) => re.test(text)).map(([label]) => label);
+  if (injuries.length) fields.injury = { value: injuries, display: injuries.join(', '), heard: injuries.join(', '), valid: true };
+
+  const treatments = TREATMENTS.filter(([, re]) => re.test(text)).map(([label]) => label);
+  if (treatments.length) fields.treatment = { value: treatments, display: treatments.join(', '), heard: treatments.join(', '), valid: true };
+
+  const hasFields = Object.keys(fields).length > 0;
+  const denies = RE.deny.test(text);
+  const confirms = RE.confirm.test(text);
+  let intent = 'none';
+  if (hasFields) intent = denies ? 'correction' : 'data';
+  else if (denies) intent = 'deny';
+  else if (confirms) intent = 'confirm';
+
+  return { intent, fields, normalized: text };
+}
