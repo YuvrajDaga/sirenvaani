@@ -64,17 +64,70 @@ export function createSiren() {
   };
 }
 
-/** Speak text aloud with the browser voice (Hindi voice if available). Returns false if not supported. */
-export function speak(text, lang = 'hi-IN') {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return false;
+// ---- Read-back voice ----
+// Chrome loads its voice list a moment after the page opens. If we speak before that, the browser falls back to
+// the default system voice (often an English Windows voice reading Hindi words, which sounds very bad).
+// So we keep the list updated and always pick the most natural Hindi / Indian-English voice available.
+const hasSynth = typeof window !== 'undefined' && 'speechSynthesis' in window;
+let voices = [];
+const listeners = new Set();
+function loadVoices() {
+  voices = window.speechSynthesis.getVoices();
+  listeners.forEach((fn) => fn());
+}
+if (hasSynth) {
+  loadVoices();
+  window.speechSynthesis.addEventListener?.('voiceschanged', loadVoices);
+}
+export const onVoicesChanged = (fn) => {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+};
+
+function score(v) {
+  const name = v.name.toLowerCase();
+  const lang = (v.lang || '').toLowerCase().replace('_', '-');
+  let s;
+  if (lang.startsWith('hi')) s = 50;
+  else if (lang === 'en-in') s = 35;
+  else return -1; // never read Hindi words with a US/UK voice
+  if (name.includes('natural')) s += 40; // Edge: Microsoft Swara / Madhur / Neerja (Natural)
+  if (name.includes('google')) s += 30; // Chrome: Google हिन्दी
+  if (name.includes('online')) s += 10;
+  if (/kalpana|hemant|heera|ravi/.test(name)) s -= 25; // old robotic Windows voices: last resort only
+  return s;
+}
+
+/** The best Hindi / Indian-English voice in this browser, or null. */
+export function bestVoice() {
+  let best = null;
+  let top = 0;
+  for (const v of voices) {
+    const s = score(v);
+    if (s > top) {
+      top = s;
+      best = v;
+    }
+  }
+  return best;
+}
+
+/** Speak text aloud with the best available voice. Returns false if there is no suitable voice. */
+export function speak(text) {
+  if (!hasSynth || !text) return false;
+  const voice = bestVoice();
+  if (!voice) return false; // better silent than an English voice mangling Hindi
   const synth = window.speechSynthesis;
   synth.cancel();
   const u = new SpeechSynthesisUtterance(text);
-  u.lang = lang;
-  const voices = synth.getVoices();
-  const voice = voices.find((v) => v.lang === lang) || voices.find((v) => v.lang?.startsWith(lang.slice(0, 2)));
-  if (voice) u.voice = voice;
-  u.rate = 0.95;
+  u.voice = voice;
+  u.lang = voice.lang;
+  u.rate = /natural|google/i.test(voice.name) ? 1 : 0.9;
+  u.pitch = 1;
   synth.speak(u);
   return true;
+}
+
+export function stopSpeaking() {
+  if (hasSynth) window.speechSynthesis.cancel();
 }
