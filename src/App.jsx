@@ -3,7 +3,7 @@ import { Zap, Languages, KeyRound, ShieldCheck, Radio, Volume2, Check, X, Keyboa
 import { parse } from './parser/parse.js';
 import { FIELD_LABELS } from './parser/vitals.js';
 import { useSpeech } from './lib/useSpeech.js';
-import { sarvamAvailable, sarvamSay, stopSarvamVoice, useSarvamSpeech, setAppTalking, setPauseForStage } from './lib/sarvamClient.js';
+import { sarvamAvailable, sarvamSay, stopSarvamVoice, useSarvamSpeech, setAppTalking, setPauseForStage, onSarvamDown } from './lib/sarvamClient.js';
 import { chime, createSiren, playClip, preloadClips, stopClips, clipLength } from './lib/audio.js';
 import { readbackText, repeatText, whatsappText, isRoadAccident } from './lib/handover.js';
 import Art from './components/Art.jsx';
@@ -47,11 +47,28 @@ function clipFor(spoken) {
   if (spoken === DEMO_READBACK) return 'readback_demo';
   if (spoken === FIX_READBACK) return 'readback_fix';
   if (/\d/.test(spoken)) return 'check'; // has the crew's own numbers: spoken live, e.g. "Blood pressure 90 by 7 suna…"
-  if (/poori details|haan ya nahi/i.test(spoken)) return 'check'; // spoken live (no recorded clip for these)
+  if (/poori details|haan ya nahi|naya patient/i.test(spoken)) return 'check'; // spoken live (no recorded clip for these)
   if (/dobara|saaf nahi/i.test(spoken)) return 'repeat';
   if (/kaunsa/i.test(spoken)) return 'which';
   if (/bhej diya/i.test(spoken)) return 'sent';
   return 'check'; // any other numbers: "please check the numbers on screen"
+}
+/** Browser's own voice (free, works offline in Chrome/Edge). Resolves when finished. */
+function speakBrowser(text) {
+  return new Promise((resolve) => {
+    const synth = typeof window !== 'undefined' && window.speechSynthesis;
+    if (!synth || !text) return resolve();
+    synth.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    const voices = synth.getVoices();
+    u.voice = voices.find((v) => /en-IN/i.test(v.lang)) || voices.find((v) => /hi-IN/i.test(v.lang)) || null;
+    u.lang = u.voice?.lang || 'en-IN';
+    u.rate = 1.1;
+    u.onend = resolve;
+    u.onerror = resolve;
+    synth.speak(u);
+    setTimeout(resolve, 20000); // never wait forever
+  });
 }
 const clip = (s, n = 42) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
@@ -108,6 +125,7 @@ export default function App() {
   sarvamRef.current = sarvamOn;
   useEffect(() => {
     sarvamAvailable().then(setSarvamOn);
+    onSarvamDown(() => setSarvamOn(false)); // no credits / bad key: browser speech from now on
   }, []);
   const stateRef = useRef();
   const lastSentId = useRef(null); // the patient just sent to the hospital
@@ -158,7 +176,11 @@ export default function App() {
     // Pre-recorded clips for fixed sentences; Sarvam speaks the crew's own numbers live.
     // The mic stays closed while the app talks (setAppTalking); a recording in progress is dropped.
     const talk = setAppTalking(true);
-    const p = clip === 'check' && sarvamRef.current ? (stopClips(), sarvamSay(spoken)) : playClip(clip);
+    const p = clip === 'check' && sarvamRef.current
+      ? (stopClips(), sarvamSay(spoken).then((ok) => (ok ? undefined : speakBrowser(spoken))))
+      : clip === 'check'
+        ? speakBrowser(spoken) // no Sarvam: the browser's own voice reads the numbers (correct words, plainer voice)
+        : playClip(clip);
     setSpeaking(true);
     lastClip.current = p.finally(() => {
       setAppTalking(false, talk);
@@ -273,11 +295,21 @@ export default function App() {
       let baseLog = l;
       let baseEv = ev;
       if (st === 'sent') {
-        // Said after "Haan", e.g. the time they forgot: only time / highway / first aid = an update to the SAME
-        // patient (all earlier details stay). Any reading like BP, age or what happened = a new patient.
-        const keys = Object.keys(p.fields);
-        const updateOnly = p.intent === 'data' && keys.length > 0 && keys.every((k) => ['eta', 'location', 'treatment'].includes(k));
-        if (updateOnly && lastSentId.current) {
+        // Said after "Haan" (a forgotten time, a new BP...): it UPDATES the same patient, all earlier details stay.
+        // A new patient starts only with the "New patient" button or by saying "naya patient" / "new patient".
+        const wantsNew = /naya\s*patient|nayaa\s*patient|new\s*patient|next\s*patient|agla\s*patient|dusra\s*patient|नया\s*(?:मरीज|पेशेंट)|अगला\s*(?:मरीज|पेशेंट)/i.test(text);
+        if (wantsNew && !Object.keys(p.fields).length) {
+          // "Naya patient" alone: clear the screen and wait for the new patient's details.
+          lastSentId.current = null;
+          updatingId.current = null;
+          setCard({});
+          setLog([]);
+          setEvents([]);
+          setStage('capture');
+          setReadback('');
+          return say('New patient. Say the details.', 'Naya patient. Details boliye.');
+        }
+        if (!wantsNew && lastSentId.current) {
           updatingId.current = lastSentId.current;
         } else {
           updatingId.current = null;
@@ -316,7 +348,7 @@ export default function App() {
     (text, confidence, source) => {
       const fromMic = source === 'Mic' || source === 'Browser mic';
       // Echo guard: if the mic picked up the app's own read-back from the speakers, ignore it and listen again.
-      if (fromMic && /^\W*sahi\s*hai\W*$|haan ya nahi boliye|poori details dobara|kya\s*(?:yeh|ye)\s*sahi|क्या\s*(?:यह|ये)\s*सही|bhej diya|भेज दिया|kaunsa|कौनसा|कौन सा|sirf (?:woh|vo)|dobara boliye|saaf nahi suna/i.test(text)) {
+      if (fromMic && /^\W*sahi\s*hai\W*$|haan ya nahi boliye|poori details dobara|naya patient\W*details boliye|kya\s*(?:yeh|ye)\s*sahi|क्या\s*(?:यह|ये)\s*सही|bhej diya|भेज दिया|kaunsa|कौनसा|कौन सा|sirf (?:woh|vo)|dobara boliye|saaf nahi suna/i.test(text)) {
         setHeard({ text, confidence, source: 'ignored: app voice heard by the mic' });
         if (stateRef.current.stage !== 'sent') setTimeout(() => speechRef.current?.start(), 600);
         return;
@@ -352,6 +384,7 @@ export default function App() {
     if (speaking) {
       stopClips();
       stopSarvamVoice();
+      window.speechSynthesis?.cancel();
       setAppTalking(false);
       setHandsFree(true);
       setTimeout(() => speechRef.current.start(), 150);

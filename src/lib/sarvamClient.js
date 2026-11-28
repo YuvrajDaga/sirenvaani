@@ -12,6 +12,13 @@ export async function sarvamAvailable() {
   }
 }
 
+// When Sarvam cannot be used (no credits, bad key) the app switches to the browser's own free speech by itself.
+let downHandler = null;
+export function onSarvamDown(fn) {
+  downHandler = fn;
+}
+const reportDown = () => downHandler?.();
+
 // ---- Read-back voice (Sarvam Bulbul): speaks ANY text, e.g. the numbers the crew just said ----
 const ttsCache = new Map();
 let sayToken = 0;
@@ -28,7 +35,13 @@ function fetchVoice(text) {
     ttsCache.set(
       text,
       fetch('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) })
-        .then((r) => (r.ok ? r.json() : null))
+        .then((r) => {
+          if (r.status === 402 || r.status === 503) {
+            ttsCache.delete(text);
+            reportDown();
+          }
+          return r.ok ? r.json() : null;
+        })
         .then((j) => (j?.audio ? `data:audio/wav;base64,${j.audio}` : null))
         .catch(() => null),
     );
@@ -47,10 +60,12 @@ export async function sarvamSay(text) {
   if (all.length) parts.push(all[0]); // first sentence alone: the voice starts in ~0.6 s
   for (let k = 1; k < all.length; k += 2) parts.push(all.slice(k, k + 2).join(' '));
   const pending = parts.map(fetchVoice);
+  let played = 0;
   for (const p of pending) {
     const url = await p;
-    if (token !== sayToken) return; // a newer message started (or voice was stopped)
+    if (token !== sayToken) return true; // a newer message started (or voice was stopped)
     if (!url) continue;
+    played += 1;
     const a = new Audio(url);
     current = a;
     await new Promise((resolve) => {
@@ -59,8 +74,9 @@ export async function sarvamSay(text) {
       a.onpause = resolve;
       a.play().catch(resolve);
     });
-    if (token !== sayToken) return;
+    if (token !== sayToken) return true;
   }
+  return played > 0; // false = no Sarvam voice: the caller speaks it with the browser voice instead
 }
 
 // ---- Microphone -> Sarvam speech-to-text (Saaras) ----
@@ -195,6 +211,10 @@ export function useSarvamSpeech({ onFinal }) {
         const r = await fetch('/api/stt', { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob });
         const j = await r.json().catch(() => ({}));
         setInterim('');
+        if (r.status === 402 || r.status === 503) {
+          reportDown();
+          return setError('Switched to the browser speech. Please say it again.');
+        }
         if (!r.ok) return setError(friendly(j.error));
         // Empty result = only noise was recorded (a beep, a door, the app's own voice fading out).
         // Stay quiet instead of showing an error; hands-free simply listens again.

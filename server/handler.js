@@ -58,6 +58,9 @@ export async function handleApi(req, res) {
     }
     return send(res, 404, { error: 'Not found' });
   } catch (err) {
-    return send(res, err.code === 413 ? 413 : 502, { error: String(err.message || err).slice(0, 200) });
+    const msg = String(err.message || err).slice(0, 200);
+    // No credits / bad or expired key: tell the app, so it switches to the browser's free speech by itself.
+    if (/credit|quota|insufficient|unauthori[sz]ed|invalid.*key|subscription|forbidden/i.test(msg)) return send(res, 402, { error: msg, unavailable: true });
+    return send(res, err.code === 413 ? 413 : 502, { error: msg });
   }
 }
