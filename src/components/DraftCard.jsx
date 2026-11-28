@@ -29,7 +29,7 @@ export function sectionText(title, card) {
 }
 
 /** Draft handover card: 4 compact rows (Situation, Vitals, Treatment, ETA) with a status pill each. */
-export default function DraftCard({ card, flash }) {
+export default function DraftCard({ card, flash, sent = false }) {
   const [open, setOpen] = useState(false);
   const flagged = new Set(reviewFlags(usableValues(card)).map((f) => f.key));
   const statusOf = (keys) => {
@@ -46,7 +46,7 @@ export default function DraftCard({ card, flash }) {
     <div className="draft">
       <div className="draft-head">
         <ClipboardList size={20} />
-        <h3>Patient details <small>(not sent yet)</small></h3>
+        <h3>Patient details <small>{sent ? '(sent ✓)' : '(not sent yet)'}</small></h3>
         <span className="pill good small">{captured}/4 filled</span>
       </div>
       {SECTIONS.map((sec) => {

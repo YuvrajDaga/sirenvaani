@@ -40,6 +40,11 @@ export function useSpeech({ lang, onFinal }) {
     clearTimers();
     recRef.current?.stop();
   }, []);
+  const cancel = useCallback(() => {
+    clearTimers();
+    bufRef.current = { text: '', conf: [], interim: '' };
+    recRef.current?.abort();
+  }, []);
 
   const start = useCallback(() => {
     if (!SR) {
@@ -54,6 +59,8 @@ export function useSpeech({ lang, onFinal }) {
     rec.maxAlternatives = 1;
     bufRef.current = { text: '', conf: [], interim: '' };
     setError('');
+    let cancelled = false;
+    rec.abortSafe = () => { cancelled = true; };
     setInterim('');
 
     rec.onstart = () => {
@@ -87,7 +94,7 @@ export function useSpeech({ lang, onFinal }) {
       const { text, conf, interim: leftover } = bufRef.current;
       const finalText = text.trim() || leftover.trim();
       const confidence = conf.length ? conf.reduce((a, b) => a + b, 0) / conf.length : null;
-      if (finalText) onFinalRef.current?.(finalText, confidence);
+      if (finalText && !cancelled && bufRef.current.text !== undefined) onFinalRef.current?.(finalText, confidence);
     };
 
     try {
@@ -109,5 +116,5 @@ export function useSpeech({ lang, onFinal }) {
     [],
   );
 
-  return { supported: speechSupported, listening, hearing, interim, error, start, stop, toggle, setError };
+  return { supported: speechSupported, listening, hearing, interim, error, start, stop, cancel, toggle, setError };
 }

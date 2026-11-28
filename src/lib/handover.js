@@ -4,10 +4,28 @@ const ORDER = SECTIONS.flatMap((s) => s.keys);
 
 export const valuesOf = (card) => Object.fromEntries(Object.entries(card).map(([k, f]) => [k, f.value]));
 
-/** "BP 80 by 50. Pulse 128. ... Sahi hai?" for the given keys (in card order). */
+/** "BP 80 by 50. Pulse 128. ... Kya yeh sahi hai?" for the given keys (in card order). */
 export function readbackText(card, keys) {
   const parts = ORDER.filter((k) => keys.includes(k) && card[k]).map((k) => spokenValue(k, card[k].value));
-  return parts.length ? `${parts.join('. ')}. Sahi hai?` : '';
+  return parts.length ? `${parts.join('. ')}. Kya yeh sahi hai?` : '';
+}
+
+/** When a number looks wrong, say back exactly what was heard (screen text + Hinglish voice line). */
+export function repeatText(card) {
+  const bad = ORDER.filter((k) => card[k]?.status === 'check');
+  const shown = [];
+  const spoken = [];
+  for (const k of bad) {
+    const v = card[k].value;
+    if (k === 'bp' && v && v.sys != null && v.dia == null) {
+      shown.push(`Blood pressure: only "${v.sys}" heard. Say the full BP, e.g. "assi by pachaas".`);
+      spoken.push(`Blood pressure sirf ${v.sys} suna. Poora BP boliye, jaise assi by pachaas.`);
+    } else {
+      shown.push(`${FIELD_LABELS[k]} ${card[k].display} heard: this does not look right. Please say it again.`);
+      spoken.push(`${spokenValue(k, v)} suna, yeh sahi nahi lagta. Dobara boliye.`);
+    }
+  }
+  return { text: shown.join(' '), spoken: spoken.join(' ') };
 }
 
 export const timeOf = (ms) => new Date(ms).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });

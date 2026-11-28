@@ -120,6 +120,79 @@ describe('Chrome Hindi mode (English words written in Devanagari)', () => {
   });
 });
 
+describe('Spelling variants from speech engines (Sarvam / Chrome)', () => {
+  it('real Sarvam output: "pulse ek sau athaees" -> 128, "chauranve" -> 94, "paintis" -> 35', () => {
+    const f = parse(
+      'Road accident, male paintis saal, head injury, BP assi by pachaas, pulse ek sau athaees, oxygen chauranve, oxygen start kiya, aath minute pahunchenge.',
+    ).fields;
+    expect(f.pulse.value).toBe(128);
+    expect(f.bp.value).toEqual({ sys: 80, dia: 50 });
+    expect(f.spo2.value).toBe(94);
+    expect(f.age.value).toBe(35);
+    expect(f.eta.value).toBe(8);
+    expect(f.treatment.value).toContain('Oxygen started');
+  });
+  it('other variants: "nabbe/nabbay", "saath/sath", "pachas", "athattar"', () => {
+    expect(parse('BP nabbay by sath').fields.bp.value).toEqual({ sys: 90, dia: 60 });
+    expect(parse('pulse athhattar').fields.pulse.value).toBe(78);
+  });
+});
+
+describe('Real mic transcripts', () => {
+  it('"BP assi par pachaas" (Sarvam wrote par instead of by) -> 80/50', () => {
+    const f = parse('Road accident male paintis, head injury BP assi par pachaas, pulse ek sau athaees').fields;
+    expect(f.bp.value).toEqual({ sys: 80, dia: 50 });
+    expect(f.pulse.value).toBe(128);
+    expect(f.age.value).toBe(35);
+  });
+});
+
+describe('English number words from the speech engine', () => {
+  it('his real mic sentence: "NH thirty BP eighty by pachaas pulse ek sau athaees oxygen chauranve"', () => {
+    const f = parse('Road accident main pachees side NH thirty BP eighty by pachaas pulse ek sau athaees oxygen chauranve oxygen start kiya hai aath minute mein pahunchenge').fields;
+    expect(f.bp.value).toEqual({ sys: 80, dia: 50 });
+    expect(f.location.value).toBe('NH-30');
+    expect(f.pulse.value).toBe(128);
+    expect(f.spo2.value).toBe(94);
+    expect(f.eta.value).toBe(8);
+    expect(f.treatment.value).toContain('Oxygen started');
+  });
+  it('"one hundred twenty eight", "ninety-four", "ninety by sixty"', () => {
+    expect(parse('pulse one hundred twenty eight').fields.pulse.value).toBe(128);
+    expect(parse('oxygen ninety-four').fields.spo2.value).toBe(94);
+    expect(parse('Nahi, BP ninety by sixty').fields.bp.value).toEqual({ sys: 90, dia: 60 });
+  });
+});
+
+describe('His mic test 3 (28 Nov)', () => {
+  it('"Road accident mein paintis haid injured … oxygen mein start kiya"', () => {
+    const f = parse('Road accident mein paintis haid injured, BP eighty by pachas, pulse ek sau atthais, oxygen chauranve, oxygen mein start kiya, aath minute mein pahunchenge.').fields;
+    expect(f.sex.value).toBe('M');
+    expect(f.age.value).toBe(35);
+    expect(f.injury.value).toContain('Head injury');
+    expect(f.treatment.value).toContain('Oxygen started');
+    expect(f.bp.value).toEqual({ sys: 80, dia: 50 });
+    expect(f.pulse.value).toBe(128);
+    expect(f.spo2.value).toBe(94);
+    expect(f.eta.value).toBe(8);
+  });
+  it('"aath minute mein pahunchenge" is NOT read as male / age', () => {
+    expect(parse('aath minute mein pahunchenge').fields.sex).toBeUndefined();
+  });
+});
+
+describe('Never confirm by mistake', () => {
+  it('the app\'s own read-back heard by the mic is NOT a Haan', () => {
+    expect(parse('sahi hai').intent).toBe('confirm');
+    expect(parse('Kya yeh sahi hai?').intent).not.toBe('confirm');
+    expect(parse('sahi hai ki nahi ye wala patient ka number').intent).not.toBe('confirm');
+    expect(parse('ok').intent).not.toBe('confirm');
+    expect(parse('ha').intent).not.toBe('confirm');
+    expect(parse('Haan').intent).toBe('confirm');
+    expect(parse('Yes, bhej do').intent).toBe('confirm');
+  });
+});
+
 describe('Confirm and correct', () => {
   it('"Nahi, BP 90 by 60" is a correction that changes only BP', () => {
     const p = parse('Nahi, BP 90 by 60');
@@ -146,5 +219,42 @@ describe('Safety checks', () => {
     const flags = reviewFlags({ bp: { sys: 80, dia: 50 }, pulse: 128, spo2: 96 });
     expect(flags.map((f) => f.key)).toEqual(['bp', 'pulse']);
     expect(reviewFlags({ bp: { sys: 120, dia: 80 }, pulse: 80, spo2: 98 })).toEqual([]);
+  });
+});
+
+// 28 Nov 2026: cases from Yuvraj's own mic screenshots
+import { repeatText } from '../src/lib/handover.js';
+describe('his real mic sentences (28 Nov)', () => {
+  it('"nabbe by saat" (mic wrote saat = 7 for saath = 60) -> 90/60', () => {
+    const bp = parse('Blood pressure nabbe by saat.').fields.bp;
+    expect(bp.value).toEqual({ sys: 90, dia: 60 });
+    expect(bp.valid).toBe(true);
+  });
+  it('"A P nabbe by saath" -> 90/60', () => {
+    expect(parse('A P nabbe by saath.').fields.bp.value).toEqual({ sys: 90, dia: 60 });
+  });
+  it('"eighty fifty" is two numbers, never 130', () => {
+    expect(parse('BP eighty fifty pulse 128').fields.bp.value).toEqual({ sys: 80, dia: 50 });
+  });
+  it('"BP 80 50" without "by" -> 80/50', () => {
+    expect(parse('BP 80 50').fields.bp.value).toEqual({ sys: 80, dia: 50 });
+  });
+  it('English numbers still join correctly', () => {
+    expect(parse('pulse one hundred twenty eight').fields.pulse.value).toBe(128);
+    expect(parse('oxygen ninety four').fields.spo2.value).toBe(94);
+  });
+  it('only one BP number heard -> kept and marked "please repeat", never dropped', () => {
+    const p = parse('Road accident male patient head injury BP eighty five pulse ek sau atthais oxygen chauranve oxygen start kiya aath minute mein pahunchenge.');
+    expect(p.fields.bp.value).toEqual({ sys: 85, dia: null });
+    expect(p.fields.bp.valid).toBe(false);
+    expect(p.fields.bp.display).toBe('85/?');
+    expect(p.fields.pulse.value).toBe(128);
+    expect(p.fields.spo2.value).toBe(94);
+  });
+  it('the app says back exactly what it heard', () => {
+    const one = repeatText({ bp: { value: { sys: 85, dia: null }, display: '85/?', status: 'check' } });
+    expect(one.spoken).toBe('Blood pressure sirf 85 suna. Poora BP boliye, jaise assi by pachaas.');
+    const odd = repeatText({ bp: { value: { sys: 90, dia: 7 }, display: '90/7', status: 'check' } });
+    expect(odd.spoken).toBe('Blood pressure 90 by 7 suna, yeh sahi nahi lagta. Dobara boliye.');
   });
 });

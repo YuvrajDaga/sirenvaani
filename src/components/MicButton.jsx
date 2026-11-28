@@ -27,10 +27,10 @@ export default function MicButton({ listening, hearing, disabled, onToggle }) {
     <div className={`mic-stage ${listening ? 'on' : ''} ${hearing ? 'hearing' : ''}`}>
       <Art name="mic" className="mic-art" fallback={<CssFallback />} />
       <button type="button" className={`mic-btn ${listening ? 'on' : ''}`} disabled={disabled} onClick={onToggle}
-        aria-label={listening ? 'Stop listening' : 'Tap to speak'}>
+        aria-label={listening ? 'Turn hands-free off' : 'Turn hands-free on'}>
         {listening ? <Square size={34} fill="currentColor" /> : <Mic size={40} strokeWidth={2.2} />}
-        <strong>{listening ? (hearing ? 'Listening…' : 'Speak now…') : 'Tap to Speak'}</strong>
-        <small>{listening ? 'stops by itself when you pause' : 'or hold Spacebar'}</small>
+        <strong>{listening ? (hearing ? 'Listening…' : 'Hands-free ON') : 'Tap to Speak'}</strong>
+        <small>{listening ? 'just talk · tap to turn off' : 'one tap = hands-free'}</small>
       </button>
     </div>
   );

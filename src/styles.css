@@ -248,9 +248,11 @@ button:disabled { cursor: not-allowed; }
 .tile.red .tile-head svg { color: var(--red); }
 .tile .big { font-size: clamp(18px, 1.7vw, 25px); font-weight: 700; margin-top: 6px; position: relative; z-index: 1; max-width: 72%; }
 .tile .small { color: var(--muted); font-size: 15px; position: relative; z-index: 1; }
-.tile-art { position: absolute; right: 10px; bottom: 6px; height: 72%; max-width: 40%; object-fit: contain; }
+.tile-art { position: absolute; right: 12px; bottom: 8px; height: 50%; max-width: 32%; object-fit: contain; }
+.tile-head { padding-right: 4px; }
 .tile-fallback { position: absolute; right: 14px; bottom: 10px; opacity: 0.25; color: var(--green); }
-.ecg-art { position: absolute; right: 8px; top: 4px; width: 55%; opacity: 0.9; }
+.ecg-art { position: absolute; right: 12px; top: 6px; width: 46%; height: 30px; object-fit: contain; opacity: 0.9; }
+.tile.red .vitals { margin-top: 14px; }
 .vitals { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 4px; position: relative; z-index: 1; }
 .vital { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0 4px; }
 .vital + .vital { border-left: 1px solid var(--line); }
@@ -282,3 +284,25 @@ button:disabled { cursor: not-allowed; }
 .bed-art { position: absolute; right: 6px; bottom: 4px; width: 44%; max-width: 250px; }
 
 .foot { margin-top: 16px; font-size: 12.5px; color: var(--muted); text-align: center; line-height: 1.5; }
+
+/* What I heard = live text while the mic is on, otherwise a box for Wispr Flow dictation / typing */
+.heard-input { width: 100%; margin-top: 4px; background: rgba(5, 9, 17, 0.7); border: 1.5px dashed rgba(201, 182, 255, 0.55); border-radius: 10px;
+  padding: 7px 10px; color: #fff; font-size: 15px; outline: none; }
+.heard-input::placeholder { color: #e6ecf7; opacity: 0.85; }
+.heard-input:focus { border-style: solid; border-color: #2ee59d; box-shadow: 0 0 12px rgba(46, 229, 157, 0.35); }
+.wispr-hint { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
+
+.engine { margin-left: auto; font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.engine.on { border-color: var(--green); color: #b9ffe0; }
+
+
+.app-does { display: block; margin-top: 3px; font-size: 13.5px; color: var(--muted); }
+
+
+.turn { text-align: center; font-size: 16px; font-weight: 700; margin: 2px 0 10px; padding: 8px 12px; border-radius: 12px; background: rgba(168,85,247,0.12); border: 1px solid rgba(168,85,247,0.45); }
+.turn.mic { background: rgba(255,77,94,0.14); border-color: var(--red); }
+.turn.spk { background: rgba(46,229,157,0.12); border-color: var(--green); }
+
+
+.heard-full { margin: 4px 0 2px; font-size: 15px; line-height: 1.4; color: #fff; }
+

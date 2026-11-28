@@ -62,6 +62,61 @@ for (const table of [LATIN, DEVANAGARI]) {
   }
 }
 
+// Speech engines spell Hindi numbers in many ways ("atthais", "athaees", "chauranve", "chauraanve").
+// canon() reduces a Latin spelling to a simple sound-key so all those variants find the same number.
+export function canon(w) {
+  return w
+    .toLowerCase()
+    .replace(/ee/g, 'i')
+    .replace(/oo/g, 'u')
+    .replace(/aa/g, 'a')
+    .replace(/w/g, 'v')
+    .replace(/([bcdfgjklmnpqrstvxyz])h+/g, '$1')
+    .replace(/([a-z])\1+/g, '$1')
+    .replace(/ai/g, 'e')
+    .replace(/e$/, 'i');
+}
+const CANON = new Map();
+for (const [w] of WORD_MAP) if (/^[a-z]+$/.test(w) && !CANON.has(canon(w))) CANON.set(canon(w), w);
+
+/** Replace any spelling variant of a Hindi number word with the spelling the parser knows. */
+export function normalizeNumberWords(text) {
+  return text.replace(/[a-z]+/g, (w) => (w.length < 3 || WORD_MAP.has(w) ? w : CANON.get(canon(w)) || w));
+}
+
+// English number words ("eighty", "one hundred twenty eight", "ninety-four") -> digits.
+// Speech engines often write numbers in English even when the rest of the sentence is Hinglish.
+const EN = {
+  zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
+  twenty: 20, thirty: 30, forty: 40, fourty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+};
+const EN_RUN = new RegExp(`\\b(?:(?:${Object.keys(EN).join('|')}|hundred|and)\\b[\\s-]*)+`, 'g');
+// "eighty five" = 85, but "eighty fifty" = two numbers (80 50), never 130:
+// a new number starts when a tens word (twenty..ninety) follows another tens word or a 1-19 word.
+const isTens = (w) => EN[w] >= 20 && EN[w] % 10 === 0;
+export function englishNumbersToDigits(text) {
+  return text.replace(EN_RUN, (run) => {
+    const words = run.trim().split(/[\s-]+/).filter((w) => w && w !== 'and');
+    if (!words.length) return run;
+    const groups = [];
+    let total = null;
+    let prev = null;
+    for (const w of words) {
+      const startNew = total !== null && w !== 'hundred' && prev !== 'hundred' && (isTens(w) ? true : isTens(prev) ? false : true);
+      if (startNew) {
+        groups.push(total);
+        total = null;
+      }
+      if (w === 'hundred') total = (total || 1) * 100;
+      else total = (total || 0) + EN[w];
+      prev = w;
+    }
+    groups.push(total);
+    return `${groups.join(' ')}${/\s$/.test(run) ? ' ' : ''}`;
+  });
+}
+
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Longest first so "pachaasi"-style words win over their prefixes.

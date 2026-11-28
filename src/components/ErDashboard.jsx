@@ -89,21 +89,30 @@ export default function ErDashboard({ handovers, onAck, onCopy, copied, onDemo, 
             <li>
               <span>1</span>
               <div>
-                <b>Speak</b> &mdash; tap the mic on the left (ambulance side) and say:
-                <em className="line">&ldquo;Road accident, male 35, BP assi by pachaas, pulse 128, oxygen started, 8 minute mein pahunchenge&rdquo;</em>
+                <b>Tap the mic and say the patient details</b> (any numbers, Hindi or English):
+                <em className="line">🎤 &ldquo;Road accident, male 35, head injury, BP assi by pachaas, pulse ek sau atthaais, oxygen chauraanve, oxygen start kiya, aath minute mein pahunchenge&rdquo;</em>
+                <small className="app-does">The form fills by itself. Odd numbers show in red.</small>
               </div>
             </li>
             <li>
               <span>2</span>
               <div>
-                <b>Check</b> &mdash; the app reads the numbers back aloud. Say <em>&ldquo;Haan&rdquo;</em>, or fix one value:{' '}
-                <em>&ldquo;Nahi, BP 90 by 60&rdquo;</em>
+                <b>Tap the mic and say:</b> <em>🎤 &ldquo;Haan&rdquo;</em> (or press Haan)
+                <small className="app-does">🔊 The app reads every number back: &ldquo;Blood pressure 80 by 50, pulse 128&hellip; Kya yeh sahi hai?&rdquo;</small>
               </div>
             </li>
             <li>
               <span>3</span>
               <div>
-                <b>Hospital gets it</b> &mdash; the confirmed details appear here with an arrival countdown. Odd readings show in red.
+                <b>If one number is wrong, tap the mic and say:</b> <em>🎤 &ldquo;Nahi, BP nabbe by saath&rdquo;</em>
+                <small className="app-does">Only that number changes to 90/60. 🔊 &ldquo;Blood pressure 90 by 60. Kya yeh sahi hai?&rdquo;</small>
+              </div>
+            </li>
+            <li>
+              <span>4</span>
+              <div>
+                <b>Tap the mic and say:</b> <em>🎤 &ldquo;Haan&rdquo;</em>
+                <small className="app-does">🔊 &ldquo;Hospital ko bhej diya&rdquo; &mdash; the patient appears here with an arrival countdown.</small>
               </div>
             </li>
           </ol>
@@ -117,7 +126,7 @@ export default function ErDashboard({ handovers, onAck, onCopy, copied, onDemo, 
             <div className="alert-top">
               <Art name="alarm" className="alarm-art" fallback={<Siren size={54} className="alarm-ic" />} />
               <div className="alert-title">
-                <h3>PATIENT ARRIVING &middot; details confirmed by ambulance staff</h3>
+                <h3>{h.example ? 'EXAMPLE PATIENT · sample data' : 'PATIENT ARRIVING · confirmed by ambulance staff'}</h3>
                 <p>Sent from the ambulance so the hospital can get ready</p>
               </div>
               <div className="eta-box">

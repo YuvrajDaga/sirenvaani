@@ -2,7 +2,7 @@
 // Deterministic, no AI model, no network. It never guesses: a number is only taken when it sits
 // right after its field word (BP, pulse, SpO2, age...) and it is then checked for plausibility.
 
-import { NUMBER_WORDS_PATTERN as W, toNumber } from './numbers.js';
+import { NUMBER_WORDS_PATTERN as W, toNumber, normalizeNumberWords, englishNumbersToDigits } from './numbers.js';
 import { plausible, formatValue } from './vitals.js';
 
 const B = '(?<![\\p{L}\\p{M}\\p{N}])'; // start-of-word boundary that also works for Devanagari
@@ -16,7 +16,7 @@ const kw = (alts) => `${B}(?:${alts})${E}`;
 const rx = (src) => new RegExp(src, 'iu');
 
 const BP_KEY = 'bp|blood\\s*pressure|बीपी|ब्लड\\s*प्रेशर|रक्तचाप';
-const BY = `\\s*(?:\\/|${B}(?:by|bye|bai|baai|over|upon|bata|batta|बाय|बाई|ओवर|बटा)${E})\\s*`;
+const BY = `\\s*(?:\\/|${B}(?:by|bye|bai|baai|over|upon|bata|batta|par|pe|per|पर|पे|बाय|बाई|ओवर|बटा)${E})\\s*`;
 const PULSE_KEY = 'pulse|heart\\s*rate|hr|nabz|nadi|naadi|पल्स|नब्ज़|नब्ज|नाड़ी|हार्ट\\s*रेट';
 const SPO2_KEY =
   'spo2|sats?|saturation|o2\\s*sat(?:uration)?|oxygen(?:\\s*(?:saturation|level|sat))?|' +
@@ -26,11 +26,14 @@ const YEARS = 'years?|yrs?|yo|saal|sal|varsh|साल|वर्ष|बरस|�
 const MINUTES = 'min|mins|minute|minutes|minat|mint|मिनट|मिनिट';
 // Chrome's Hindi (hi-IN) mode writes English words in Devanagari ("मेल", "फीमेल"), so both spellings are listed.
 const FEMALE = 'female|woman|lady|aurat|mahila|ladki|girl|महिला|औरत|लड़की|स्त्री|फीमेल|लेडी';
-const MALE = 'male|man|aadmi|admi|purush|ladka|boy|gents|पुरुष|आदमी|लड़का|मेल|मैन';
+const MALE = 'male|mail|man|aadmi|admi|purush|ladka|boy|gents|पुरुष|आदमी|लड़का|मेल|मैन';
 
 const RE = {
-  bp: rx(`${kw(BP_KEY)}${SEP}${N}${BY}${N}`),
+  // After the word BP, the two numbers may come with "by" or with just a space ("BP 80 50").
+  bp: rx(`${kw(BP_KEY)}${SEP}${N}(?:${BY}|\\s+)${N}`),
   bpLoose: rx(`${N}${BY}${N}`),
+  // Only one number after BP ("BP 85"): kept, but marked "please repeat" so it is never dropped silently.
+  bpOne: rx(`${kw(BP_KEY)}${SEP}${N}`),
   pulse: rx(`${kw(PULSE_KEY)}${SEP}${N}`),
   spo2: rx(`${kw(SPO2_KEY)}${SEP}${N}(?!\\s*(?:l|lit(?:re|er)s?|lpm|लीटर)${E})\\s*(?:%|percent|per\\s*cent|pratishat|प्रतिशत|परसेंट)?`),
   ageKey: rx(`${kw(AGE_KEY)}${SEP}${N}`),
@@ -41,7 +44,7 @@ const RE = {
   female: rx(kw(FEMALE)),
   male: rx(kw(MALE)),
   location: /(?<![a-z])nh\s*-?\s*(\d{1,3}[a-z]?)(?![a-z0-9])|एनएच\s*-?\s*(\d{1,3})/iu,
-  confirm: rx(`^${kw('haan(?:\\s*ji)?|haa|han|ha|ji\\s*haan|yes|yeah|yep|correct|right|sahi|theek|thik|ok|okay|done|हाँ|हां|हा|जी\\s*हाँ|जी\\s*हां|सही|ठीक')}`),
+  confirm: rx(`^${kw('haan(?:\\s*ji)?|haa|han|ji\\s*haan|yes|confirm|sahi|theek|thik|हाँ|हां|जी\\s*हाँ|जी\\s*हां|सही|ठीक')}`),
   deny: rx(`^${kw('nahi(?:\\s*ji)?|nahin|nai|na|no|nope|galat|wrong|incorrect|correction|cancel|नहीं|नही|ना|गलत|ग़लत')}`),
 };
 
@@ -59,7 +62,7 @@ const INCIDENTS = [
 ];
 
 const INJURIES = [
-  ['Head injury', /head\s*(?:injury|trauma)|sir\s*(?:me|mein|main|par|pe)\s*chot|सिर\s*(?:में|पर)\s*चोट|(?:हेड|हैड)\s*(?:इंजरी|इंजुरी|इंज्यूरी)/iu],
+  ['Head injury', /h[ae]+i?d\s*(?:injur\w*|trauma)|sir\s*(?:me|mein|main|par|pe)\s*chot|सिर\s*(?:में|पर)\s*चोट|(?:हेड|हैड)\s*(?:इंजरी|इंजुरी|इंज्यूरी)/iu],
   ['Chest injury', /chest\s*injury|seene\s*(?:me|mein|par)\s*chot|सीने\s*(?:में|पर)\s*चोट/iu],
   ['Leg injury', /leg\s*injury|pair\s*(?:me|mein|main|par)\s*chot|पैर\s*(?:में|पर)\s*चोट/iu],
   ['Arm injury', /arm\s*injury|haath\s*(?:me|mein|main|par)\s*chot|हाथ\s*(?:में|पर)\s*चोट/iu],
@@ -68,7 +71,7 @@ const INJURIES = [
 ];
 
 const TREATMENTS = [
-  ['Oxygen started', /(?:oxygen|o2|ऑक्सीजन|ऑक्सिजन)\s*(?:mask\s*|मास्क\s*)?(?:started|start|on|given|chalu|shuru|lagaya|lagayi|laga\s*diya|diya|de\s*diya|शुरू|चालू|लगाया|लगा\s*दिया|दिया|दे\s*दिया|दी|स्टार्टेड|स्टार्ट|ऑन)|(?:started|on)\s*oxygen/iu],
+  ['Oxygen started', /(?:oxygen|o2|ऑक्सीजन|ऑक्सिजन)\s*(?:(?:mask|mein|me|main|ko|bhi|मास्क|में|को|भी)\s*)*(?:started|start|on|given|chalu|shuru|lagaya|lagayi|laga\s*diya|diya|de\s*diya|शुरू|चालू|लगाया|लगा\s*दिया|दिया|दे\s*दिया|दी|स्टार्टेड|स्टार्ट|ऑन)|(?:started|on)\s*oxygen/iu],
   ['IV fluids started', /\biv\b|i\.v\.|\bdrip\b|saline|\bfluids?\b|ड्रिप|सलाइन/iu],
   ['CPR given', /\bcpr\b|सीपीआर/iu],
   ['Bandage / dressing', /bandage|dressing|\bpatti\b|पट्टी|ड्रेसिंग/iu],
@@ -91,11 +94,19 @@ export function normalize(text) {
     .replace(/ई\s*टी\s*ए/g, 'ईटीए')
     .replace(/।/g, ',')
     .replace(/\s+/g, ' ')
-    .trim();
+    .trim()
+    .replace(/^.*$/, normalizeNumberWords)
+    .replace(/^.*$/, englishNumbersToDigits);
 }
 
 function num(token) {
   return toNumber(token);
+}
+
+// "saath" (60) and "saat" (7) sound almost the same and speech engines often write "saat".
+// A BP of "90 by 7" is impossible, so after "by" the word saat / सात is read as 60.
+function bpLow(token) {
+  return /^(?:saat|सात)$/iu.test(String(token).trim()) ? 60 : num(token);
 }
 
 function setField(fields, key, value, heard) {
@@ -112,8 +123,8 @@ export function parse(rawText) {
   const fields = {};
   let m;
 
-  if ((m = text.match(RE.bp))) setField(fields, 'bp', { sys: num(m[1]), dia: num(m[2]) }, m[0]);
-  else if ((m = text.match(RE.bpLoose))) setField(fields, 'bp', { sys: num(m[1]), dia: num(m[2]) }, m[0]);
+  if ((m = text.match(RE.bp)) || (m = text.match(RE.bpLoose))) setField(fields, 'bp', { sys: num(m[1]), dia: bpLow(m[2]) }, m[0]);
+  else if ((m = text.match(RE.bpOne))) setField(fields, 'bp', { sys: num(m[1]), dia: null }, m[0]);
 
   if ((m = text.match(RE.pulse))) setField(fields, 'pulse', num(m[1]), m[0]);
   if ((m = text.match(RE.spo2))) setField(fields, 'spo2', num(m[1]), m[0].trim());
@@ -122,6 +133,12 @@ export function parse(rawText) {
     setField(fields, 'age', num(m[1]), m[0]);
   }
 
+  // Speech engines often hear "male 35" as "mein 35" / "main 35". Only when a plausible age number follows directly.
+  const misMale = !RE.male.test(text) && !RE.female.test(text) ? text.match(new RegExp(`${B}(?:mein|main|men)\\s+${N}(?!\\s*(?:min|minute|minat|mint|percent|%|मिनट))`, 'iu')) : null;
+  if (misMale && !fields.age && plausible('age', num(misMale[1]))) {
+    setField(fields, 'age', num(misMale[1]), misMale[0]);
+    fields.sex = { value: 'M', display: 'Male', heard: misMale[0], valid: true };
+  }
   if (RE.female.test(text)) fields.sex = { value: 'F', display: 'Female', heard: text.match(RE.female)[0], valid: true };
   else if (RE.male.test(text)) fields.sex = { value: 'M', display: 'Male', heard: text.match(RE.male)[0], valid: true };
 
@@ -145,7 +162,8 @@ export function parse(rawText) {
 
   const hasFields = Object.keys(fields).length > 0;
   const denies = RE.deny.test(text);
-  const confirms = RE.confirm.test(text);
+  // A confirmation must be short ("Haan", "Haan, sahi hai", "Yes, bhej do"). Long sentences are never a Haan.
+  const confirms = RE.confirm.test(text) && text.split(/\s+/).length <= 4 && !/kya\s*(?:yeh|ye)|क्या/.test(text);
   let intent = 'none';
   if (hasFields) intent = denies ? 'correction' : 'data';
   else if (denies) intent = 'deny';

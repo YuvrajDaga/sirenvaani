@@ -131,3 +131,55 @@ export function speak(text) {
 export function stopSpeaking() {
   if (hasSynth) window.speechSynthesis.cancel();
 }
+
+// ---- Pre-recorded read-back clips (Gemini "Sulafat" voice, recorded once, shipped in /public/voice) ----
+// They play instantly, need no key and no network call to a speech service.
+export const CLIPS = ['readback_demo', 'readback_fix', 'sent', 'which', 'repeat', 'check', 'staff_1', 'staff_2', 'staff_3'];
+const clips = {};
+const clip = (name) => {
+  if (!clips[name]) {
+    clips[name] = new Audio(`/voice/${name}.wav`);
+    clips[name].preload = 'auto';
+  }
+  return clips[name];
+};
+export function preloadClips() {
+  if (typeof Audio !== 'undefined') CLIPS.forEach(clip);
+}
+export function stopClips() {
+  Object.values(clips).forEach((a) => {
+    a.pause();
+    a.currentTime = 0;
+  });
+}
+/** Length of a clip in seconds (waits for the file's metadata; falls back to 3 s). */
+export function clipLength(name) {
+  return new Promise((resolve) => {
+    if (typeof Audio === 'undefined') return resolve(3);
+    const a = clip(name);
+    if (a.readyState >= 1 && Number.isFinite(a.duration)) return resolve(a.duration);
+    const t = setTimeout(() => resolve(3), 3000);
+    a.addEventListener('loadedmetadata', () => { clearTimeout(t); resolve(a.duration); }, { once: true });
+    a.load();
+  });
+}
+
+/** Play one clip. Returns a promise that resolves when it ends (or is stopped / fails). */
+export function playClip(name) {
+  if (typeof Audio === 'undefined' || !CLIPS.includes(name)) return Promise.resolve();
+  stopSpeaking();
+  stopClips();
+  const a = clip(name);
+  a.currentTime = 0;
+  return new Promise((resolve) => {
+    const limit = ((Number.isFinite(a.duration) ? a.duration : 15) + 1.5) * 1000;
+    const done = () => {
+      clearTimeout(t);
+      ['ended', 'error', 'pause'].forEach((ev) => a.removeEventListener(ev, done));
+      resolve();
+    };
+    const t = setTimeout(done, limit);
+    ['ended', 'error', 'pause'].forEach((ev) => a.addEventListener(ev, done));
+    a.play().catch(done);
+  });
+}

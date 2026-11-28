@@ -7,5 +7,5 @@ import { useState } from 'react';
 export default function Art({ name, fallback = null, className = '' }) {
   const [ok, setOk] = useState(true);
   if (!ok) return fallback;
-  return <img className={`art ${className}`} src={`/art/${name}.webp`} alt="" aria-hidden="true" onError={() => setOk(false)} />;
+  return <img className={`art ${className}`} src={`/art/${name}.webp?v=4`} alt="" aria-hidden="true" onError={() => setOk(false)} />;
 }

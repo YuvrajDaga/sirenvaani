@@ -1,7 +1,10 @@
-services:
+﻿services:
   sirenvaani:
     build: .
     container_name: sirenvaani
     ports:
       - "3000:3000"
+    environment:
+      # Optional. Leave empty to use the browser's own speech; the app still starts and works.
+      - SARVAM_API_KEY=${SARVAM_API_KEY:-}
     restart: unless-stopped

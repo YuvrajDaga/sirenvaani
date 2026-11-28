@@ -46,6 +46,7 @@ export function formatValue(key, value) {
   if (value == null) return '';
   switch (key) {
     case 'bp':
+      if (value.sys != null && value.dia == null) return `${value.sys}/?`; // only one number heard
       return value.sys != null && value.dia != null ? `${value.sys}/${value.dia}` : '?';
     case 'pulse':
       return value == null ? '?' : `${value} /min`;

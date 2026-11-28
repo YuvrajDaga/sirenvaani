@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Zap, Languages, KeyRound, ShieldCheck, Radio, Volume2, Check, X, Keyboard, Play } from 'lucide-react';
+import { Zap, Languages, KeyRound, ShieldCheck, Radio, Volume2, Check, X, Keyboard, Play, Ambulance } from 'lucide-react';
 import { parse } from './parser/parse.js';
 import { FIELD_LABELS } from './parser/vitals.js';
 import { useSpeech } from './lib/useSpeech.js';
-import { speak, stopSpeaking, chime, createSiren } from './lib/audio.js';
-import { readbackText, whatsappText, isRoadAccident } from './lib/handover.js';
+import { sarvamAvailable, sarvamSay, stopSarvamVoice, useSarvamSpeech } from './lib/sarvamClient.js';
+import { chime, createSiren, playClip, preloadClips, stopClips, clipLength } from './lib/audio.js';
+import { readbackText, repeatText, whatsappText, isRoadAccident } from './lib/handover.js';
 import Art from './components/Art.jsx';
 import MicButton from './components/MicButton.jsx';
 import DraftCard from './components/DraftCard.jsx';
 import ErDashboard from './components/ErDashboard.jsx';
-import { Ambulance } from 'lucide-react';
 // Note: JSX text below uses real characters (not \u escapes), because JSX text does not process escapes.
 
 const LOW_CONFIDENCE = 0.6;
@@ -24,20 +24,34 @@ const LANGS = [
 
 export const SAMPLES = [
   {
-    label: 'Hinglish sample',
+    label: 'Hinglish',
     text: 'Road accident NH-62, male 35, head injury, BP assi by pachaas, pulse 128, oxygen level 94, oxygen started, 8 minute mein pahunchenge',
   },
   {
-    label: 'Hindi sample',
+    label: 'Hindi',
     text: 'सड़क दुर्घटना, पुरुष 35 साल, सिर में चोट, बीपी अस्सी बाय पचास, पल्स 128, ऑक्सीजन शुरू, 8 मिनट में पहुंचेंगे',
   },
-  { label: 'Unclear speech', text: 'BP assi by ... pulse ek sau', confidence: 0.42 },
-  { label: '"Nahi, BP 90 by 60"', text: 'Nahi, BP 90 by 60' },
+  { label: 'Unclear', text: 'BP assi by ... pulse ek sau', confidence: 0.42 },
+  { label: 'Fix BP', text: 'Nahi, BP 90 by 60' },
 ];
 
-export const SAY_THIS = 'Road accident, male 35, BP assi by pachaas, pulse 128, oxygen started, 8 minute mein pahunchenge';
-const START_MSG = `Tap the mic and say: “${SAY_THIS}” — then say “Haan”. Or press ▶ Play demo.`;
+export const SAY_THIS = 'Road accident, male 35, head injury, BP assi by pachaas, pulse ek sau atthaais, oxygen chauraanve, oxygen start kiya, aath minute mein pahunchenge';
+const START_MSG = 'Say: “BP assi by pachaas, pulse 128…” then “Haan”';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Which pre-recorded Sulafat clip matches what the app wants to say.
+const DEMO_FIELDS = parse(SAMPLES[0].text).fields;
+const DEMO_READBACK = readbackText(DEMO_FIELDS, Object.keys(DEMO_FIELDS));
+const FIX_READBACK = 'Blood pressure 90 by 60. Kya yeh sahi hai?';
+function clipFor(spoken) {
+  if (spoken === DEMO_READBACK) return 'readback_demo';
+  if (spoken === FIX_READBACK) return 'readback_fix';
+  if (/\d/.test(spoken)) return 'check'; // has the crew's own numbers: spoken live, e.g. "Blood pressure 90 by 7 suna…"
+  if (/dobara|saaf nahi/i.test(spoken)) return 'repeat';
+  if (/kaunsa/i.test(spoken)) return 'which';
+  if (/bhej diya/i.test(spoken)) return 'sent';
+  return 'check'; // any other numbers: "please check the numbers on screen"
+}
 const clip = (s, n = 42) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /** Add parsed fields to the card. Returns { next, changes } where changes logs any value that was replaced. */
@@ -71,6 +85,7 @@ function capturedEvents(fields, text) {
 export default function App() {
   const [langId, setLangId] = useState('hi');
   const [card, setCard] = useState({});
+  const [demo, setDemo] = useState(null); // null or 'Step x of 4 · ...'
   const [stage, setStage] = useState('capture'); // capture | readback | correction | sent
   const [readKeys, setReadKeys] = useState([]);
   const [heard, setHeard] = useState(null);
@@ -86,23 +101,39 @@ export default function App() {
   const [copied, setCopied] = useState(false);
   const sirenRef = useRef(null);
   const lang = LANGS.find((l) => l.id === langId).code;
+  // Sarvam AI (Indian speech models) when a key is set on the server; otherwise the browser's own speech.
+  const [sarvamOn, setSarvamOn] = useState(false);
+  const sarvamRef = useRef(false);
+  sarvamRef.current = sarvamOn;
+  useEffect(() => {
+    sarvamAvailable().then(setSarvamOn);
+  }, []);
   const stateRef = useRef();
   stateRef.current = { card, stage, readKeys, log, events, lowConf, lang };
 
-  // Read-back voice is OFF by default: browser voices are often robotic or slow to start.
+  // Read-back voice: pre-recorded natural voice clips, ON by default (can be muted).
   const [voiceOn, setVoiceOn] = useState(() => {
     try {
-      return localStorage.getItem('sv-voice') === 'on';
+      return localStorage.getItem('sv-voice') !== 'off';
     } catch {
-      return false;
+      return true;
     }
   });
   const voiceRef = useRef(voiceOn);
   voiceRef.current = voiceOn;
+  useEffect(() => preloadClips(), []);
+  // Opening the link with #demo plays the guided demo straight away (handy for judges and for recording the video).
+  useEffect(() => {
+    if (window.location.hash === '#demo') setTimeout(() => runDemoRef.current?.(), 600);
+  }, []);
+  const runDemoRef = useRef(null);
   const toggleVoice = () => {
     const next = !voiceOn;
     setVoiceOn(next);
-    if (!next) stopSpeaking();
+    if (!next) {
+      stopClips();
+      stopSarvamVoice();
+    }
     try {
       localStorage.setItem('sv-voice', next ? 'on' : 'off');
     } catch {
@@ -110,9 +141,20 @@ export default function App() {
     }
   };
 
+  const lastClip = useRef(Promise.resolve()); // the demo waits for the app's reply to finish
+  const [speaking, setSpeaking] = useState(false); // the app's voice is playing
+  const converseRef = useRef(null); // voice conversation loop (defined below)
   const say = useCallback((text, spoken) => {
     setMsg(text);
-    if (spoken && voiceRef.current) speak(spoken);
+    if (!spoken || !voiceRef.current) {
+      lastClip.current = Promise.resolve();
+      return;
+    }
+    const clip = clipFor(spoken);
+    // Pre-recorded clips for fixed sentences; Sarvam speaks the crew's own numbers live.
+    const p = clip === 'check' && sarvamRef.current ? (stopClips(), sarvamSay(spoken)) : playClip(clip);
+    setSpeaking(true);
+    lastClip.current = p.finally(() => setSpeaking(false));
   }, []);
 
   const flashKeys = (keys) => {
@@ -124,10 +166,10 @@ export default function App() {
     (cardNow, keys) => {
       const bad = Object.entries(cardNow).filter(([, f]) => f.status === 'check');
       if (bad.length) {
-        const names = bad.map(([k]) => FIELD_LABELS[k]).join(', ');
+        const r = repeatText(cardNow);
         setStage('capture');
         setReadback('');
-        say(`${names}: the number did not look right. Please say it again.`, `${names} dobara boliye`);
+        say(r.text, r.spoken);
         return;
       }
       const pending = keys ?? Object.keys(cardNow).filter((k) => cardNow[k].status === 'pending');
@@ -139,7 +181,7 @@ export default function App() {
         say('Nothing new to read back. Tap Haan to send, or speak more details.');
         return;
       }
-      setReadback(text.replace(/ Sahi hai\?$/, ' Kya yeh sahi hai?'));
+      setReadback(text);
       say('Listen to the read-back. Say or tap Haan to confirm, or correct one value, e.g. “Nahi, BP 90 by 60”.', text);
     },
     [say],
@@ -168,7 +210,7 @@ export default function App() {
     setEr((prev) => [h, ...prev]);
     setCopied(false);
     chime();
-    say('Sent to the hospital ✓ Only confirmed details were sent. Start a new patient any time.', 'Hospital ko bhej diya');
+    say('Sent to the hospital ✓ Press “New patient” for the next one.', 'Hospital ko bhej diya');
     return undefined;
   }, [readBack, say]);
 
@@ -226,17 +268,26 @@ export default function App() {
       flashKeys(Object.keys(p.fields));
       const n = Object.keys(p.fields).length;
       const bad = Object.values(next).some((f) => f.status === 'check');
-      return say(
-        bad
-          ? 'One number did not look right — it is marked “Please repeat”. Say it again.'
-          : `${n} field${n > 1 ? 's' : ''} filled. Keep speaking, or tap Haan to hear the read-back.`,
-      );
+      if (bad) {
+        // Say back exactly what was heard, so the staff know which number to repeat.
+        const r = repeatText(next);
+        return say(r.text, r.spoken);
+      }
+      return say(`${n} field${n > 1 ? 's' : ''} filled. Keep speaking, or tap Haan to hear the read-back.`);
     },
     [confirmAndSend, readBack, say],
   );
 
   const handleUtterance = useCallback(
     (text, confidence, source) => {
+      const fromMic = source === 'Mic' || source === 'Browser mic';
+      // Echo guard: if the mic picked up the app's own read-back from the speakers, ignore it and listen again.
+      if (fromMic && /kya\s*(?:yeh|ye)\s*sahi|क्या\s*(?:यह|ये)\s*सही|bhej diya|भेज दिया|kaunsa|कौनसा|कौन सा|sirf (?:woh|vo)|dobara boliye|saaf nahi suna/i.test(text)) {
+        setHeard({ text, confidence, source: 'ignored: app voice heard by the mic' });
+        if (stateRef.current.stage !== 'sent') setTimeout(() => speechRef.current?.start(), 600);
+        return;
+      }
+      setEr((list) => list.filter((h) => !h.example));
       setHeard({ text, confidence, source });
       setLowConf(null);
       if (confidence != null && confidence < LOW_CONFIDENCE) {
@@ -248,53 +299,115 @@ export default function App() {
         return;
       }
       process(text);
+      // Like the demo: after the crew speaks, the app answers by voice and (for the mic) listens again by itself.
+      if (!/demo/i.test(source)) converseRef.current?.(source === 'Mic' || source === 'Browser mic');
     },
     [process, say],
   );
 
-  const speech = useSpeech({ lang, onFinal: (t, c) => handleUtterance(t, c, 'Browser mic') });
+  const browserSpeech = useSpeech({ lang, onFinal: (t, c) => handleUtterance(t, c, 'Browser mic') });
+  const sarvamSpeech = useSarvamSpeech({ onFinal: (t) => handleUtterance(t, null, 'Mic') });
+  const speech = sarvamOn ? sarvamSpeech : browserSpeech;
+  const speechRef = useRef(speech);
+  speechRef.current = speech;
+
+  // Hands-free: one tap turns it on; after that the mic re-opens by itself whenever the app is quiet.
+  const [handsFree, setHandsFree] = useState(false);
+  const tapMic = () => {
+    if (handsFree) {
+      setHandsFree(false);
+      speech.cancel?.();
+    } else {
+      setHandsFree(true);
+      speech.start();
+    }
+  };
+  useEffect(() => {
+    if (!handsFree || demo || speech.listening || speech.interim || speaking) return undefined;
+    if (speech.error && !/did not hear/i.test(speech.error)) return undefined; // mic blocked etc.: stop looping
+    const t = setTimeout(() => speechRef.current.start(), 900);
+    return () => clearTimeout(t);
+  }, [handsFree, demo, speech.listening, speech.interim, speech.error, speaking]);
+
+  // Conversation loop: details -> app reads back -> mic opens for "Haan" / "Nahi + number" -> sent.
+  const autoListens = useRef(0);
+  converseRef.current = async (autoMic) => {
+    await wait(150); // let the screen update first
+    let st = stateRef.current;
+    const needsRepeat = Object.values(st.card).some((f) => f.status === 'check');
+    if (st.stage === 'capture' && Object.keys(st.card).length && !needsRepeat) readBack(st.card);
+    await lastClip.current;
+    await wait(900); // let the speaker go quiet so the mic does not hear the app's own voice
+    st = stateRef.current;
+    if (!autoMic || demoRef.current) return;
+    const waitingForAnswer = st.stage === 'readback' || st.stage === 'correction' || (st.stage === 'capture' && needsRepeat);
+    if (waitingForAnswer && autoListens.current < 6) {
+      autoListens.current += 1;
+      speechRef.current.start();
+    } else autoListens.current = 0;
+  };
 
   // ---- Guided demo: plays the whole story by itself (for judges and for the video) ----
-  const [demo, setDemo] = useState(null); // null or 'Step x of 4 · ...'
   const demoRef = useRef(false);
-  const typeOut = async (text) => {
-    for (let i = 2; i < text.length; i += 3) {
-      setHeard({ text: text.slice(0, i), confidence: null, source: 'Demo' });
-      await wait(30);
+  const [demoMic, setDemoMic] = useState(false); // mic shows "on" while the staff voice plays
+  // Words appear on screen while they are being spoken (spread over the clip's length).
+  const typeOut = async (text, ms) => {
+    const steps = Math.max(1, Math.ceil(text.length / 3));
+    for (let i = 1; i <= steps; i++) {
+      setHeard({ text: text.slice(0, i * 3), confidence: null, source: 'Ambulance staff (demo)' });
+      await wait(ms / steps);
     }
-    setHeard({ text, confidence: null, source: 'Demo' });
+    setHeard({ text, confidence: null, source: 'Ambulance staff (demo)' });
   };
+  // The ambulance staff member speaks (real recorded voice) with the mic on.
+  const staffSays = async (clipName, text) => {
+    setDemoMic(true);
+    const secs = await clipLength(clipName);
+    const voice = voiceRef.current ? playClip(clipName) : Promise.resolve();
+    await typeOut(text, Math.max(600, secs * 1000 - 200));
+    await voice;
+    setDemoMic(false);
+  };
+  // The app's spoken reply (or a short pause if voice is muted).
+  const appReply = async () => {
+    await lastClip.current;
+    await wait(voiceRef.current ? 500 : 2200);
+  };
+  runDemoRef.current = () => runDemo();
   const runDemo = async () => {
     if (demoRef.current) return;
     demoRef.current = true;
     speech.stop();
     reset();
     try {
-      setDemo('Step 1 of 4 · Ambulance staff speak the patient details (Hindi + English)');
-      await wait(500);
+      setDemo('Step 1 of 4 · 🎤 Mic on: ambulance staff speak the patient details');
+      await wait(400);
       const s1 = SAMPLES[0].text;
-      await typeOut(s1);
+      await staffSays('staff_1', s1);
       process(s1);
-      await wait(2600);
-      setDemo('Step 2 of 4 · The app reads every number back aloud to check it');
+      await wait(900);
+      setDemo('Step 2 of 4 · 🔊 The app reads every number back: “Kya yeh sahi hai?”');
       readBack(stateRef.current.card);
-      await wait(5200);
-      setDemo('Step 3 of 4 · Staff fix one wrong number: only BP changes');
+      await appReply();
+      setDemo('Step 3 of 4 · 🎤 Staff fix one wrong number: “Nahi, BP 90 by 60”');
       const s2 = 'Nahi, BP 90 by 60';
-      await typeOut(s2);
+      await staffSays('staff_2', s2);
       process(s2);
-      await wait(4200);
-      setDemo('Step 4 of 4 · Staff say “Haan” → the hospital is alerted before the ambulance arrives');
-      setHeard({ text: 'Haan', confidence: null, source: 'Demo' });
+      await appReply();
+      setDemo('Step 4 of 4 · 🎤 Staff say “Haan” → 🔊 the hospital is alerted');
+      await staffSays('staff_3', 'Haan');
       confirmAndSend();
-      await wait(4000);
+      await appReply();
+      await wait(2500);
     } finally {
+      setDemoMic(false);
       demoRef.current = false;
       setDemo(null);
     }
   };
 
   const onHaan = () => {
+    speechRef.current?.cancel?.();
     if (lowConf) {
       const t = lowConf.text;
       setLowConf(null);
@@ -302,16 +415,21 @@ export default function App() {
     } else if (stage === 'readback' || stage === 'correction') confirmAndSend();
     else if (Object.keys(card).length && stage !== 'sent') readBack(card);
   };
-  const onNaa = () => {
+  const onNaa = async () => {
+    speechRef.current?.cancel?.(); // stop the mic so it cannot hear the app's question
     if (lowConf) {
       setLowConf(null);
       say('Discarded. Please say it again.', 'Dobara boliye');
-    } else if (stage === 'readback') {
+    } else if (stage === 'readback' || stage === 'correction') {
       setStage('correction');
       say('Which value is wrong? Say only that value, e.g. “BP 90 by 60”.', 'Kaunsa galat hai? Sirf woh boliye.');
-    }
+    } else return;
+    await lastClip.current;
+    await wait(900);
+    if (!demoRef.current) speechRef.current?.start(); // listen for the right number
   };
   const reset = () => {
+    clearExample();
     setCard({});
     setLog([]);
     setEvents([]);
@@ -321,6 +439,28 @@ export default function App() {
     setReadback('');
     setMsg(START_MSG);
   };
+  // On opening, show one complete EXAMPLE patient so everything is visible without clicking (clearly marked "Example").
+  const loadExample = () => {
+    const f = parse(SAMPLES[0].text).fields;
+    const fixed = parse('BP 90 by 60').fields.bp;
+    const now = Date.now();
+    const fields = Object.fromEntries(Object.entries({ ...f, bp: fixed }).map(([k, v]) => [k, { ...v, status: 'confirmed' }]));
+    const evs = [
+      ...['bp', 'pulse', 'spo2'].map((k) => ({ type: 'captured', at: now - 60000, text: `Heard: “${f[k].heard}” → Parsed: ${FIELD_LABELS[k]} ${f[k].display}` })),
+      { type: 'updated', at: now - 40000, text: `Correction (crew): “Nahi, BP 90 by 60” → Updated: ${FIELD_LABELS.bp} ${fixed.display}` },
+      { type: 'confirmed', at: now - 30000, text: 'Confirmed (Haan) → Sent to hospital' },
+    ];
+    const lg = [{ key: 'bp', label: FIELD_LABELS.bp, from: f.bp.display, to: fixed.display, at: now - 40000 }];
+    setCard(fields);
+    setEvents(evs);
+    setLog(lg);
+    setStage('sent');
+    setHeard({ text: 'Haan', confidence: null, source: 'Example' });
+    setMsg('This is an example patient. Press ▶ Play 30-second demo, or tap the mic for a new patient.');
+    setEr([{ id: now, sentAt: now - 30000, fields, log: lg, events: evs, road: true, ack: { seen: false, team: false, ready: false }, example: true }]);
+  };
+  const clearExample = () => setEr((list) => list.filter((h) => !h.example));
+
   const submitTyped = () => {
     if (!typed.trim()) return;
     handleUtterance(typed.trim(), null, 'Typed / Wispr Flow');
@@ -440,15 +580,35 @@ export default function App() {
             <small>{demo || 'no mic needed · shows the full flow'}</small>
           </button>
 
-          <MicButton listening={speech.listening} hearing={speech.hearing} disabled={!!demo} onToggle={speech.toggle} />
+          <MicButton listening={speech.listening || demoMic || handsFree} hearing={speech.hearing || demoMic} disabled={!!demo} onToggle={tapMic} />
+          {!demo && (
+            <p className={`turn ${speech.listening ? 'mic' : speaking ? 'spk' : ''}`} aria-live="polite">
+              {!handsFree && !speech.listening
+                ? stage === 'sent'
+                  ? '✅ Sent to the hospital. Tap the mic once for hands-free.'
+                  : '🎤 Tap the mic once — then just talk, no more buttons'
+                : speech.listening
+                ? speech.hearing
+                  ? '🎤 Listening… stop talking for a moment to finish'
+                  : '🎤 Speak now'
+                : speech.interim
+                  ? `✍️ ${speech.interim}`
+                  : speaking
+                    ? '🔊 Listen — the app is reading it back'
+                    : stage === 'readback' || stage === 'correction'
+                      ? '🎤 Now say “Haan” — or “Nahi” + the right number'
+                      : stage === 'sent'
+                        ? '✅ Sent to the hospital. Say the next patient’s details any time.'
+                        : '🎤 Say the patient details'}
+            </p>
+          )}
           {speech.error && <p className="err">{speech.error}</p>}
 
           <div className="live-box">
             <Radio size={22} className="box-ic" />
             <div>
               <div className="box-label">
-                What I heard {heard && !speech.listening && <small>&middot; {heard.source}</small>}
-                {speech.listening && (
+                What I heard {heard && !speech.listening && <small>&middot; {heard.source}</small>}                {speech.listening && (
                   <span className="pill good small">
                     <i className="dot-live" /> Live
                   </span>
@@ -457,7 +617,26 @@ export default function App() {
                   <span className={`pill small ${confPct < LOW_CONFIDENCE * 100 ? 'amber' : 'good'}`}>confidence {confPct}%</span>
                 )}
               </div>
-              <p>{speech.listening ? speech.interim || '…' : heard?.text || '—'}</p>
+              {!speech.listening && heard?.text && <p className="heard-full">{heard.text}</p>}
+              {speech.listening ? (
+                <p>{speech.interim || '…'}</p>
+              ) : (
+                <input
+                  className="heard-input"
+                  value={typed}
+                  disabled={!!demo}
+                  aria-label="Speak with Wispr Flow or type the patient update"
+                  onChange={(e) => setTyped(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      submitTyped();
+                    }
+                  }}
+                  placeholder={heard?.text || 'Click here, then speak with Wispr Flow (or type) and press Enter'}
+                />
+              )}
+              <small className="wispr-hint">🎙️ Wispr Flow works here: click the box, hold your Wispr Flow key, speak, press Enter</small>
             </div>
           </div>
 
@@ -483,12 +662,12 @@ export default function App() {
             <button type="button" className="hn-btn haan" onClick={onHaan} disabled={!haanReady}>
               <Check size={30} strokeWidth={3} /> Haan <small>(Confirm)</small>
             </button>
-            <button type="button" className="hn-btn naa" onClick={onNaa} disabled={!lowConf && stage !== 'readback'}>
+            <button type="button" className="hn-btn naa" onClick={onNaa} disabled={!lowConf && stage !== 'readback' && stage !== 'correction'}>
               <X size={30} strokeWidth={3} /> Naa <small>(Correct)</small>
             </button>
           </div>
 
-          <DraftCard card={card} flash={flash} />
+          <DraftCard card={card} flash={flash} sent={stage === 'sent'} />
 
           {stage === 'sent' && (
             <button type="button" className="btn wide" onClick={reset}>
