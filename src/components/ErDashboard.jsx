@@ -19,17 +19,17 @@ const clock = (ms) => new Date(ms).toLocaleTimeString('en-IN', { hour: '2-digit'
 
 const ACKS = [
   ['seen', 'Seen'],
-  ['team', 'Team alerted'],
+  ['team', 'Doctors told'],
   ['ready', 'Ready to receive'],
 ];
 
 function Steps({ h, left }) {
   const stage = !h ? -1 : left == null ? 1 : left <= 0 ? 3 : left <= 120 ? 2 : 1;
   const steps = [
-    [CheckCircle2, 'Handover Confirmed'],
-    [ArrowRight, 'En Route'],
-    [MapPin, left != null && left > 0 ? `Arriving (ETA ${mmss(left)})` : 'Arriving'],
-    [Building2, 'Handover at ER'],
+    [CheckCircle2, 'Confirmed'],
+    [ArrowRight, 'On the way'],
+    [MapPin, left != null && left > 0 ? `Arriving (${mmss(left)})` : 'Arriving'],
+    [Building2, 'At hospital'],
   ];
   return (
     <div className="steps">
@@ -69,8 +69,8 @@ export default function ErDashboard({ handovers, onAck, onCopy, copied, onDemo, 
         <div className="er-title">
           <Building2 size={40} className="title-ic" />
           <div>
-            <h2>SIMULATED ER DASHBOARD</h2>
-            <p>Emergency Department &middot; Pre-Arrival Module &middot; not connected to any hospital</p>
+            <h2>HOSPITAL DASHBOARD</h2>
+            <p>Incoming patient &middot; what the hospital sees before the ambulance arrives (demo)</p>
           </div>
         </div>
         <Steps h={h} left={left} />
@@ -89,26 +89,26 @@ export default function ErDashboard({ handovers, onAck, onCopy, copied, onDemo, 
             <li>
               <span>1</span>
               <div>
-                <b>Speak</b> &mdash; tap the mic on the left and say:
+                <b>Speak</b> &mdash; tap the mic on the left (ambulance side) and say:
                 <em className="line">&ldquo;Road accident, male 35, BP assi by pachaas, pulse 128, oxygen started, 8 minute ETA&rdquo;</em>
               </div>
             </li>
             <li>
               <span>2</span>
               <div>
-                <b>Verify</b> &mdash; SirenVaani reads the numbers back. Say <em>&ldquo;Haan&rdquo;</em>, or fix one value:{' '}
+                <b>Check</b> &mdash; the app reads the numbers back aloud. Say <em>&ldquo;Haan&rdquo;</em>, or fix one value:{' '}
                 <em>&ldquo;Nahi, BP 90 by 60&rdquo;</em>
               </div>
             </li>
             <li>
               <span>3</span>
               <div>
-                <b>Hospital receives</b> &mdash; the crew-confirmed handover appears here with an ETA countdown and review flags.
+                <b>Hospital gets it</b> &mdash; the confirmed details appear here with an arrival countdown. Odd readings show in red.
               </div>
             </li>
           </ol>
           <small className="guide-note">
-            <HeartPulse size={14} /> Only values the crew confirmed with &ldquo;Haan&rdquo; arrive here. No mic? Use the samples on the left.
+            <HeartPulse size={14} /> Only details confirmed with &ldquo;Haan&rdquo; arrive here. No mic? Use the samples on the left.
           </small>
         </div>
       ) : (
@@ -117,33 +117,33 @@ export default function ErDashboard({ handovers, onAck, onCopy, copied, onDemo, 
             <div className="alert-top">
               <Art name="alarm" className="alarm-art" fallback={<Siren size={54} className="alarm-ic" />} />
               <div className="alert-title">
-                <h3>INCOMING &middot; crew-confirmed handover</h3>
-                <p>Pre-arrival patient alert from ambulance</p>
+                <h3>PATIENT ARRIVING &middot; details confirmed by ambulance staff</h3>
+                <p>Sent from the ambulance so the hospital can get ready</p>
               </div>
               <div className="eta-box">
                 <Clock size={30} />
-                {left == null ? 'ETA —' : left > 0 ? `ETA ${mmss(left)}` : 'Arriving now'}
+                {left == null ? 'Arrival —' : left > 0 ? `Arrives in ${mmss(left)}` : 'Arriving now'}
               </div>
             </div>
             <div className="info-row">
               {flagNames.length > 0 && (
                 <span className="pill amber">
-                  <TriangleAlert size={16} /> Review flag: {flagNames.join(', ')}
+                  <TriangleAlert size={16} /> Please check: {flagNames.join(', ')}
                 </span>
               )}
               <span>
-                <Ambulance size={18} /> {left != null && left <= 0 ? 'Ambulance arriving' : 'Ambulance en route'}
+                <Ambulance size={18} /> {left != null && left <= 0 ? 'Ambulance arriving' : 'Ambulance on the way'}
               </span>
               <span>
                 <CalendarDays size={18} /> Received: {stamp(h.sentAt)}
               </span>
-              {h.road && <span className="pill amber-soft">Road accident &middot; PM RAHAT scheme may apply (via 112)</span>}
+              {h.road && <span className="pill amber-soft">Road accident &middot; Govt free-treatment scheme (PM RAHAT) may apply</span>}
             </div>
 
             <div className="er-grid">
               <div className="tile mint">
                 <div className="tile-head">
-                  <Layers size={22} /> Situation <span className="pill good">Confirmed</span>
+                  <Layers size={22} /> What happened <span className="pill good">Confirmed</span>
                 </div>
                 <div className="big">{[f.incident?.display, f.sex?.display, f.age?.value].filter(Boolean).join(', ') || '—'}</div>
                 <div className="small">{[f.injury?.display, f.location?.display].filter(Boolean).join(' · ')}</div>
@@ -153,20 +153,20 @@ export default function ErDashboard({ handovers, onAck, onCopy, copied, onDemo, 
               <div className="tile red">
                 <Art name="ecg" className="ecg-art" />
                 <div className="tile-head">
-                  <HeartPulse size={22} /> Vitals
+                  <HeartPulse size={22} /> Body readings
                 </div>
                 <div className="vitals">
                   {[
-                    ['bp', 'BP', f.bp?.display],
+                    ['bp', 'Blood pressure', f.bp?.display],
                     ['pulse', 'Pulse', f.pulse ? `${f.pulse.value} bpm` : null],
-                    ['spo2', 'SpO₂', f.spo2?.display],
+                    ['spo2', 'Oxygen level', f.spo2?.display],
                   ].map(([k, label, val]) => (
                     <div key={k} className={`vital ${flagged.has(k) ? 'flagged' : ''}`}>
                       <span>{label}</span>
                       <b>{val || '—'}</b>
                       {flagged.has(k) && (
                         <span className="pill bad small">
-                          <TriangleAlert size={12} /> Flag for review
+                          <TriangleAlert size={12} /> Please check
                         </span>
                       )}
                     </div>
@@ -176,7 +176,7 @@ export default function ErDashboard({ handovers, onAck, onCopy, copied, onDemo, 
 
               <div className="tile mint">
                 <div className="tile-head">
-                  <Droplet size={22} /> Treatment <small>(Pre-hospital)</small> <span className="pill good">Confirmed</span>
+                  <Droplet size={22} /> First aid given <small>(in ambulance)</small> <span className="pill good">Confirmed</span>
                 </div>
                 <div className="big">{f.treatment?.display || 'None reported'}</div>
                 <Art name="iv" className="tile-art" fallback={<Droplet size={64} className="tile-fallback" />} />
@@ -184,16 +184,16 @@ export default function ErDashboard({ handovers, onAck, onCopy, copied, onDemo, 
 
               <div className="tile mint">
                 <div className="tile-head">
-                  <Timer size={22} /> ETA <span className="pill good">Confirmed</span>
+                  <Timer size={22} /> Arrival <span className="pill good">Confirmed</span>
                 </div>
-                <div className="big">{eta ? `${eta} min` : '—'}</div>
+                <div className="big">{eta ? `in ${eta} min` : '—'}</div>
                 <div className="small">{left == null ? '' : left > 0 ? `${mmss(left)} left` : 'Arriving now'}</div>
                 <Art name="road" className="tile-art" fallback={<MapPin size={64} className="tile-fallback" />} />
               </div>
             </div>
             {flags.length > 0 && (
               <p className="note">
-                {flags.map((x) => x.text).join(' · ')} &mdash; demo review ranges, not a diagnosis.
+                {flags.map((x) => x.text).join(' · ')} &mdash; outside the normal range, please check (not a diagnosis).
               </p>
             )}
           </article>
@@ -201,7 +201,7 @@ export default function ErDashboard({ handovers, onAck, onCopy, copied, onDemo, 
           <div className="er-bottom">
             <div className="box">
               <div className="box-head">
-                <ClipboardList size={20} /> Correction Log
+                <ClipboardList size={20} /> History &middot; what was heard and changed
               </div>
               <ol className="timeline">
                 {h.events.map((e, i) => (
@@ -215,13 +215,13 @@ export default function ErDashboard({ handovers, onAck, onCopy, copied, onDemo, 
                 ))}
               </ol>
               <button type="button" className="btn small" onClick={onCopy}>
-                <Copy size={14} /> {copied ? 'Copied ✓' : 'Copy WhatsApp handover'}
+                <Copy size={14} /> {copied ? 'Copied ✓' : 'Copy for WhatsApp'}
               </button>
             </div>
 
             <div className="box ack">
               <div className="box-head">
-                <Building2 size={20} /> ER Acknowledge
+                <Building2 size={20} /> Hospital reply
               </div>
               <div className="ack-list">
                 {ACKS.map(([key, label]) => (
@@ -229,13 +229,13 @@ export default function ErDashboard({ handovers, onAck, onCopy, copied, onDemo, 
                     {h.ack[key] ? <Check size={18} /> : <span className="box-dot" />} {label}
                   </button>
                 ))}
-                <small>Clicked by ER staff</small>
+                <small>Hospital staff click these</small>
               </div>
               <Art name="bed" className="bed-art" fallback={<BedDouble size={80} className="tile-fallback" />} />
             </div>
           </div>
 
-          {handovers.length > 1 && <p className="note">Earlier handovers this session: {handovers.length - 1}</p>}
+          {handovers.length > 1 && <p className="note">Earlier patients this session: {handovers.length - 1}</p>}
         </>
       )}
     </section>

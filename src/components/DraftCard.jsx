@@ -5,11 +5,11 @@ import { SECTIONS, FIELD_LABELS, reviewFlags } from '../parser/vitals.js';
 const PILL = {
   empty: ['—', 'muted'],
   check: ['Please repeat', 'bad'],
-  flag: ['Flag for review', 'bad'],
-  pending: ['Needs confirmation', 'warn'],
+  flag: ['Please check', 'bad'],
+  pending: ['Not checked yet', 'warn'],
   confirmed: ['Confirmed', 'good'],
 };
-const ICONS = { Situation: Layers, Vitals: HeartPulse, Treatment: Droplet, ETA: Timer };
+const ICONS = { 'What happened': Layers, 'Body readings': HeartPulse, 'First aid': Droplet, Arrival: Timer };
 
 export function usableValues(card) {
   return Object.fromEntries(Object.entries(card).filter(([, f]) => f.status !== 'check').map(([k, f]) => [k, f.value]));
@@ -18,13 +18,13 @@ export function usableValues(card) {
 /** One-line text for each section, in the same order as the design. */
 export function sectionText(title, card) {
   const d = (k) => card[k]?.display;
-  if (title === 'Situation') {
+  if (title === 'What happened') {
     const a = [d('incident'), d('location')].filter(Boolean).join(', ');
     const b = [d('sex'), card.age ? String(card.age.value) : null].filter(Boolean).join(', ');
     return [a, b, d('injury')].filter(Boolean).join(' · ');
   }
-  if (title === 'ETA') return card.eta ? `${card.eta.value} minutes` : '';
-  if (title === 'Treatment') return d('treatment') || '';
+  if (title === 'Arrival') return card.eta ? `in ${card.eta.value} minutes` : '';
+  if (title === 'First aid') return d('treatment') || '';
   return '';
 }
 
@@ -46,8 +46,8 @@ export default function DraftCard({ card, flash }) {
     <div className="draft">
       <div className="draft-head">
         <ClipboardList size={20} />
-        <h3>Handover Card (Draft)</h3>
-        <span className="pill good small">{captured}/4 Fields Captured</span>
+        <h3>Patient details <small>(not sent yet)</small></h3>
+        <span className="pill good small">{captured}/4 filled</span>
       </div>
       {SECTIONS.map((sec) => {
         const Icon = ICONS[sec.title];
@@ -58,13 +58,13 @@ export default function DraftCard({ card, flash }) {
             <Icon size={20} className="draft-ic" />
             <span className="draft-lbl">{sec.title}</span>
             <span className="draft-val">
-              {sec.title === 'Vitals' ? (
+              {sec.title === 'Body readings' ? (
                 ['bp', 'pulse', 'spo2']
                   .filter((k) => card[k])
                   .map((k, i) => (
                     <span key={k} className={flagged.has(k) || card[k].status === 'check' ? 'red' : ''}>
                       {i > 0 && ', '}
-                      {k === 'bp' ? `BP ${card[k].display}` : k === 'pulse' ? `Pulse ${card[k].value}` : `SpO₂ ${card[k].display}`}
+                      {k === 'bp' ? `Blood pressure ${card[k].display}` : k === 'pulse' ? `Pulse ${card[k].value}` : `Oxygen ${card[k].display}`}
                     </span>
                   ))
               ) : (
@@ -87,13 +87,13 @@ export default function DraftCard({ card, flash }) {
             <li key={k}>
               <b>{FIELD_LABELS[k]}</b> {f.display} <em>heard: &ldquo;{f.heard}&rdquo;</em>{' '}
               <span className={`pill ${f.status === 'confirmed' ? 'good' : f.status === 'check' ? 'bad' : 'warn'} small`}>
-                {f.status === 'confirmed' ? 'Confirmed' : f.status === 'check' ? 'Please repeat' : 'Needs confirmation'}
+                {f.status === 'confirmed' ? 'Confirmed' : f.status === 'check' ? 'Please repeat' : 'Not checked yet'}
               </span>
             </li>
           ))}
         </ul>
       )}
-      {flagged.size > 0 && <p className="note">Flags use demo ranges, for review only &mdash; not a diagnosis.</p>}
+      {flagged.size > 0 && <p className="note">Red = outside the normal range, please check. This is not a diagnosis.</p>}
     </div>
   );
 }

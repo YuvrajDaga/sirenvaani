@@ -7,19 +7,19 @@ export const FIELD_LABELS = {
   location: 'Location',
   sex: 'Sex',
   age: 'Age',
-  injury: 'Injury (as reported)',
-  bp: 'BP',
+  injury: 'Injury',
+  bp: 'Blood pressure',
   pulse: 'Pulse',
-  spo2: 'SpO₂',
-  treatment: 'Treatment given',
-  eta: 'ETA',
+  spo2: 'Oxygen level',
+  treatment: 'First aid given',
+  eta: 'Arrives in',
 };
 
 export const SECTIONS = [
-  { title: 'Situation', keys: ['incident', 'location', 'sex', 'age', 'injury'] },
-  { title: 'Vitals', keys: ['bp', 'pulse', 'spo2'] },
-  { title: 'Treatment', keys: ['treatment'] },
-  { title: 'ETA', keys: ['eta'] },
+  { title: 'What happened', keys: ['incident', 'location', 'sex', 'age', 'injury'] },
+  { title: 'Body readings', keys: ['bp', 'pulse', 'spo2'] },
+  { title: 'First aid', keys: ['treatment'] },
+  { title: 'Arrival', keys: ['eta'] },
 ];
 
 const inRange = (v, lo, hi) => Number.isFinite(v) && v >= lo && v <= hi;
@@ -64,17 +64,17 @@ export function formatValue(key, value) {
 export function spokenValue(key, value) {
   switch (key) {
     case 'bp':
-      return `BP ${value.sys} by ${value.dia}`;
+      return `Blood pressure ${value.sys} by ${value.dia}`;
     case 'pulse':
       return `Pulse ${value}`;
     case 'spo2':
-      return `SpO2 ${value} percent`;
+      return `Oxygen ${value} percent`;
     case 'age':
       return `Age ${value}`;
     case 'sex':
       return value === 'F' ? 'Female' : 'Male';
     case 'eta':
-      return `ETA ${value} minute`;
+      return `Arriving in ${value} minutes`;
     case 'location':
       return value.replace('-', ' ');
     default:
@@ -97,15 +97,15 @@ export function reviewFlags(values) {
   const flags = [];
   const bp = values.bp;
   if (bp && plausible('bp', bp)) {
-    if (bp.sys < r.bpSysLow) flags.push({ key: 'bp', text: `BP ${bp.sys}/${bp.dia} below ${r.bpSysLow} systolic` });
-    else if (bp.sys > r.bpSysHigh) flags.push({ key: 'bp', text: `BP ${bp.sys}/${bp.dia} above ${r.bpSysHigh} systolic` });
+    if (bp.sys < r.bpSysLow) flags.push({ key: 'bp', text: `Blood pressure ${bp.sys}/${bp.dia} is low (below ${r.bpSysLow})` });
+    else if (bp.sys > r.bpSysHigh) flags.push({ key: 'bp', text: `Blood pressure ${bp.sys}/${bp.dia} is high (above ${r.bpSysHigh})` });
   }
   const p = values.pulse;
   if (plausible('pulse', p)) {
-    if (p < r.pulseLow) flags.push({ key: 'pulse', text: `Pulse ${p} below ${r.pulseLow}` });
-    else if (p > r.pulseHigh) flags.push({ key: 'pulse', text: `Pulse ${p} above ${r.pulseHigh}` });
+    if (p < r.pulseLow) flags.push({ key: 'pulse', text: `Pulse ${p} is low (below ${r.pulseLow})` });
+    else if (p > r.pulseHigh) flags.push({ key: 'pulse', text: `Pulse ${p} is high (above ${r.pulseHigh})` });
   }
   const s = values.spo2;
-  if (plausible('spo2', s) && s < r.spo2Low) flags.push({ key: 'spo2', text: `SpO2 ${s}% below ${r.spo2Low}%` });
+  if (plausible('spo2', s) && s < r.spo2Low) flags.push({ key: 'spo2', text: `Oxygen ${s}% is low (below ${r.spo2Low}%)` });
   return flags;
 }

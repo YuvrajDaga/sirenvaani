@@ -24,14 +24,14 @@ export function whatsappText(h) {
       .map((k) => (['incident', 'injury', 'treatment', 'location'].includes(k) ? f[k].display : `${FIELD_LABELS[k]} ${f[k].display}`))
       .join(' · ');
   const out = [
-    '🚑 SirenVaani pre-arrival handover (crew-confirmed)',
-    `Situation: ${line(['incident', 'location', 'sex', 'age', 'injury']) || '-'}`,
-    `Vitals: ${line(['bp', 'pulse', 'spo2']) || '-'}`,
-    `Treatment: ${f.treatment?.display || '-'}`,
-    `ETA: ${f.eta ? f.eta.display : '-'} (sent ${timeOf(h.sentAt)})`,
+    '🚑 SirenVaani: patient on the way (confirmed by ambulance staff)',
+    `What happened: ${line(['incident', 'location', 'sex', 'age', 'injury']) || '-'}`,
+    `Readings: ${line(['bp', 'pulse', 'spo2']) || '-'}`,
+    `First aid: ${f.treatment?.display || '-'}`,
+    `Arrives in: ${f.eta ? f.eta.display : '-'} (sent ${timeOf(h.sentAt)})`,
   ];
   const flags = reviewFlags(valuesOf(f));
-  if (flags.length) out.push(`Flags for review (demo ranges, not a diagnosis): ${flags.map((x) => x.text).join('; ')}`);
-  if (h.log.length) out.push(`Corrections: ${h.log.map((l) => `${l.label} ${l.from} → ${l.to}`).join('; ')} (voice-confirmed)`);
+  if (flags.length) out.push(`Please check (outside normal range, not a diagnosis): ${flags.map((x) => x.text).join('; ')}`);
+  if (h.log.length) out.push(`Corrections: ${h.log.map((l) => `${l.label} ${l.from} → ${l.to}`).join('; ')} (confirmed by voice)`);
   return out.join('\n');
 }

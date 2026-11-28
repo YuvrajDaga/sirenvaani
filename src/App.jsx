@@ -25,13 +25,13 @@ const LANGS = [
 export const SAMPLES = [
   {
     label: 'Hinglish sample',
-    text: 'Road accident NH-62, male 35, head injury, BP assi by pachaas, pulse 128, SpO2 94, oxygen started, 8 minute ETA',
+    text: 'Road accident NH-62, male 35, head injury, BP assi by pachaas, pulse 128, oxygen level 94, oxygen started, 8 minute ETA',
   },
   {
     label: 'Hindi sample',
     text: 'सड़क दुर्घटना, पुरुष 35 साल, सिर में चोट, बीपी अस्सी बाय पचास, पल्स 128, ऑक्सीजन शुरू, 8 मिनट में पहुंचेंगे',
   },
-  { label: 'Noisy capture', text: 'BP assi by ... pulse ek sau', confidence: 0.42 },
+  { label: 'Unclear speech', text: 'BP assi by ... pulse ek sau', confidence: 0.42 },
   { label: '"Nahi, BP 90 by 60"', text: 'Nahi, BP 90 by 60' },
 ];
 
@@ -130,7 +130,7 @@ export default function App() {
     if (!keys.length) return say('Nothing to send yet. Speak the patient update first.');
     if (keys.some((k) => c[k].status === 'check')) return readBack(c);
     const confirmed = Object.fromEntries(keys.map((k) => [k, { ...c[k], status: 'confirmed' }]));
-    const allEvents = [...ev, { type: 'confirmed', at: Date.now(), text: 'Handover confirmed (Haan) → Sent to ER' }];
+    const allEvents = [...ev, { type: 'confirmed', at: Date.now(), text: 'Confirmed (Haan) → Sent to hospital' }];
     const h = {
       id: Date.now(),
       sentAt: Date.now(),
@@ -147,7 +147,7 @@ export default function App() {
     setEr((prev) => [h, ...prev]);
     setCopied(false);
     chime();
-    say('Sent to the ER ✓ Only crew-confirmed values were sent. Start a new handover any time.', 'Handover bhej diya');
+    say('Sent to the hospital ✓ Only confirmed details were sent. Start a new patient any time.', 'Hospital ko bhej diya');
     return undefined;
   }, [readBack, say]);
 
@@ -172,7 +172,7 @@ export default function App() {
         const upd = Object.keys(p.fields).map((k) => ({
           type: 'updated',
           at: Date.now(),
-          text: `Correction (EMT): “${clip(text, 34)}” → Updated: ${FIELD_LABELS[k]} ${next[k].display}`,
+          text: `Correction (crew): “${clip(text, 34)}” → Updated: ${FIELD_LABELS[k]} ${next[k].display}`,
         }));
         setCard(next);
         setLog([...l, ...changes]);
@@ -249,21 +249,21 @@ export default function App() {
     speech.stop();
     reset();
     try {
-      setDemo('Step 1 of 4 · The EMT speaks the patient update in Hinglish');
+      setDemo('Step 1 of 4 · Ambulance staff speak the patient details (Hindi + English)');
       await wait(500);
       const s1 = SAMPLES[0].text;
       await typeOut(s1);
       process(s1);
       await wait(2600);
-      setDemo('Step 2 of 4 · SirenVaani reads every number back aloud');
+      setDemo('Step 2 of 4 · The app reads every number back aloud to check it');
       readBack(stateRef.current.card);
       await wait(5200);
-      setDemo('Step 3 of 4 · The EMT corrects one value: only BP changes');
+      setDemo('Step 3 of 4 · Staff fix one wrong number: only BP changes');
       const s2 = 'Nahi, BP 90 by 60';
       await typeOut(s2);
       process(s2);
       await wait(4200);
-      setDemo('Step 4 of 4 · EMT says “Haan” → the hospital gets a pre-arrival alert');
+      setDemo('Step 4 of 4 · Staff say “Haan” → the hospital is alerted before the ambulance arrives');
       setHeard({ text: 'Haan', confidence: null, source: 'Demo' });
       confirmAndSend();
       await wait(4000);
@@ -361,8 +361,8 @@ export default function App() {
         <div className="brand">
           <img className="logo-img" src="/art/logo.webp" alt="SirenVaani: Ambulance Handover Co-pilot" />
           <div className="tagline">
-            <strong>Voice-First Ambulance Handover</strong>
-            <span>Speak &rsaquo; Capture &rsaquo; Verify &rsaquo; Pre-Alert ER</span>
+            <strong>Ambulance staff speak. Hospital gets ready.</strong>
+            <span>Speak &rsaquo; Check &rsaquo; Send to hospital</span>
           </div>
         </div>
         <div className="badges">
@@ -373,10 +373,10 @@ export default function App() {
             <Languages size={16} /> Hindi &middot; English
           </span>
           <span className="badge blue">
-            <KeyRound size={16} /> Zero API Keys
+            <KeyRound size={16} /> Free &middot; no keys
           </span>
           <span className="badge red">
-            <ShieldCheck size={16} /> Crew Use Only
+            <ShieldCheck size={16} /> For ambulance staff
           </span>
         </div>
       </header>
@@ -386,8 +386,8 @@ export default function App() {
           <div className="emt-head">
             <Art name="ambulance" className="amb-art" fallback={<Ambulance size={46} className="amb-ic" />} />
             <div>
-              <h2>EMT CONSOLE</h2>
-              <p>Ambulance Crew Interface</p>
+              <h2>AMBULANCE CREW</h2>
+              <p>The person treating the patient speaks here</p>
             </div>
             <span className="pill good duty">
               <i /> On Duty
@@ -395,7 +395,7 @@ export default function App() {
           </div>
 
           <div className="safety">
-            <ShieldCheck size={18} /> No diagnosis, no treatment advice &middot; crew only, never the driver
+            <ShieldCheck size={18} /> Only writes down what staff say &middot; gives no medical advice &middot; not for the driver
           </div>
 
           <div className="langs" role="radiogroup" aria-label="Speech language">
@@ -426,7 +426,7 @@ export default function App() {
             <Radio size={22} className="box-ic" />
             <div>
               <div className="box-label">
-                Spoken (Live) {heard && !speech.listening && <small>&middot; {heard.source}</small>}
+                What I heard {heard && !speech.listening && <small>&middot; {heard.source}</small>}
                 {speech.listening && (
                   <span className="pill good small">
                     <i className="dot-live" /> Live
@@ -443,7 +443,7 @@ export default function App() {
           <div className={`rb-box ${readback ? 'on' : ''}`}>
             <Volume2 size={24} className="box-ic" />
             <div>
-              <div className="box-label">Read-back &middot; कृपया पुष्टि करें</div>
+              <div className="box-label">App reads it back &middot; कृपया पुष्टि करें</div>
               <p>{readback || msg}</p>
               {!readback && Object.keys(card).length === 0 && !demo && (
                 <div className="say-this">
@@ -466,7 +466,7 @@ export default function App() {
 
           {stage === 'sent' && (
             <button type="button" className="btn wide" onClick={reset}>
-              New handover
+              New patient
             </button>
           )}
 
@@ -514,7 +514,7 @@ export default function App() {
       </main>
 
       <footer className="foot">
-        Prototype for Build for Bharat 2026. The ER dashboard is simulated and not connected to any hospital. The app stores nothing; speech
+        Prototype for Build for Bharat 2026. The hospital screen is a demo and is not linked to any real hospital. The app stores nothing; speech
         recognition uses your browser&apos;s built-in service (in Chrome it is processed by Google). Do not enter real patient data.
       </footer>
     </div>
