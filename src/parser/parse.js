@@ -2,7 +2,7 @@
 // Deterministic, no AI model, no network. It never guesses: a number is only taken when it sits
 // right after its field word (BP, pulse, SpO2, age...) and it is then checked for plausibility.
 
-import { NUMBER_WORDS_PATTERN as W, toNumber, normalizeNumberWords, englishNumbersToDigits } from './numbers.js';
+import { NUMBER_WORDS_PATTERN as W, toNumber, normalizeNumberWords, englishNumbersToDigits, isNumberWord } from './numbers.js';
 import { plausible, formatValue } from './vitals.js';
 
 const B = '(?<![\\p{L}\\p{M}\\p{N}])'; // start-of-word boundary that also works for Devanagari
@@ -11,23 +11,23 @@ const NUM = `(?:\\d{1,3}|(?:(?:${W}|\\d)\\s+)?(?:sau|सौ)(?:\\s+(?:aur\\s+|�
 const N = `${B}(${NUM})${E}`;
 // Filler words allowed between a field word and its number. "ke"/"के" is left out on purpose:
 // "oxygen ke saath" means "with oxygen", not SpO2 60.
-const SEP = `[\\s,:=\\-]*(?:(?:is|was|hai|tha|ka|ki|of|rate|level|reading|है|का|की)[\\s,:=\\-]+)*`;
+const SEP = `[\\s,:=\\-]*(?:(?:is|was|hai|tha|ka|ki|of|rate|level|reading|around|about|approx|approximately|lagbhag|karib|kareeb|takriban|है|का|की|लगभग)[\\s,:=\\-]+)*`;
 const kw = (alts) => `${B}(?:${alts})${E}`;
 const rx = (src) => new RegExp(src, 'iu');
 
 const BP_KEY = 'bp|blood\\s*pressure|बीपी|ब्लड\\s*प्रेशर|रक्तचाप';
-const BY = `\\s*(?:\\/|${B}(?:by|bye|baye|bai|baai|over|upon|bata|batta|par|pe|per|पर|पे|बाय|बाई|ओवर|बटा)${E})\\s*`;
+const BY = `[\\s,]*(?:\\/|${B}(?:by|bye|baye|bay|baay|bai|baai|over|upon|bata|batta|par|pe|per|पर|पे|बाय|बाई|ओवर|बटा)${E})[\\s,]*`;
 const BY_AFTER_BP = `(?:${BY}|\\s*[,\\-–]\\s*|\\s+${B}(?:ba|upar|on|ko|aur|and|x|ऊपर|और)${E}\\s+|\\s+)`;
-const PULSE_KEY = 'pulse|heart\\s*rate|hr|nabz|nadi|naadi|पल्स|नब्ज़|नब्ज|नाड़ी|हार्ट\\s*रेट';
+const PULSE_KEY = 'pulse|plus|heart\\s*rate|hr|nabz|nabhs|nabs|nabj|nadi|naadi|पल्स|नब्ज़|नब्ज|नाड़ी|हार्ट\\s*रेट';
 const SPO2_KEY =
-  'spo2|sats?|saturation|o2\\s*sat(?:uration)?|oxygen(?:\\s*(?:saturation|level|sat))?|' +
+  'spo2|sats?|saturation|o2\\s*sat(?:uration)?|o2\\s*saa?t|oxygen(?:\\s*(?:saturation|level|sat))?|' +
   'ऑक्सीजन(?:\\s*(?:सैचुरेशन|लेवल))?|ऑक्सिजन|सैचुरेशन|एसपीओ2|एसपीओटू|सैट्स';
-const AGE_KEY = 'age|umar|umra|aayu|उम्र|उमर|आयु';
+const AGE_KEY = 'aged|age|umar|umra|aayu|उम्र|उमर|आयु';
 const YEARS = 'years?|yrs?|yo|saal|sal|varsh|साल|वर्ष|बरस|ईयर्स|ईयर';
 const MINUTES = 'min|mins|minute|minutes|minat|mint|मिनट|मिनिट';
 // Chrome's Hindi (hi-IN) mode writes English words in Devanagari ("मेल", "फीमेल"), so both spellings are listed.
 const FEMALE = 'female|woman|lady|aurat|mahila|ladki|girl|महिला|औरत|लड़की|स्त्री|फीमेल|लेडी';
-const MALE = 'male|mail|man|aadmi|admi|purush|ladka|boy|gents|पुरुष|आदमी|लड़का|मेल|मैन';
+const MALE = 'male|mail|man|aadmi|admi|purush|ladka|laadka|ladke|boy|gents|पुरुष|आदमी|लड़का|मेल|मैन';
 
 const RE = {
   // After the word BP, the two numbers may come with "by" or with just a space ("BP 80 50").
@@ -38,13 +38,14 @@ const RE = {
   pulse: rx(`${kw(PULSE_KEY)}${SEP}${N}`),
   spo2: rx(`${kw(SPO2_KEY)}${SEP}${N}(?!\\s*(?:l|lit(?:re|er)s?|lpm|लीटर)${E})\\s*(?:%|percent|per\\s*cent|pratishat|प्रतिशत|परसेंट)?`),
   ageKey: rx(`${kw(AGE_KEY)}${SEP}${N}`),
-  ageSex: rx(`${kw(`${FEMALE}|${MALE}`)}[\\s,]*${N}`),
+  ageSex: rx(`${kw(`${FEMALE}|${MALE}`)}[\\s,]*(?:patient[\\s,]+)?${N}`),
   ageYears: rx(`${N}\\s*${kw(YEARS)}`),
   etaMin: rx(`${N}\\s*${kw(MINUTES)}`),
   etaKey: rx(`${kw('eta|ईटीए')}${SEP}${N}`),
   female: rx(kw(FEMALE)),
   male: rx(kw(MALE)),
-  location: /(?<![a-z])(?:nh|national\s*highway|neshnal\s*hai\s*way|राष्ट्रीय\s*राजमार्ग|नेशनल\s*हाईवे)\s*(?:no\.?\s*|number\s*)?-?\s*(\d{1,3}[a-z]?)(?![a-z0-9])|एनएच\s*-?\s*(\d{1,3})/iu,
+  // NH + number in digits or words: "NH 54", "NH-62", "N H 48", "National Highway fifty four", "NH baasath".
+  location: rx(`${B}(?:n\\s*\\.?\\s*h\\.?|national\\s*highway|neshnal\\s*hai\\s*way|राष्ट्रीय\\s*राजमार्ग|नेशनल\\s*हाईवे|एनएच)\\s*(?:no\\.?\\s*|number\\s*|नंबर\\s*)?-?\\s*(?:(\\d{1,3}[a-z]?)(?![\\p{L}\\p{N}])|${N})`),
   confirm: rx(`^${kw('haan(?:\\s*ji)?|haa|han|ji\\s*haan|yes|confirm|theek|thik|हाँ|हां|जी\\s*हाँ|जी\\s*हां|ठीक')}`),
   // Note: a bare "sahi hai" is NOT a confirmation: it is usually the mic hearing the end of the app's own
   // read-back ("...Kya yeh sahi hai?"). "Haan, sahi hai" still confirms because it starts with "haan".
@@ -57,7 +58,7 @@ const INCIDENTS = [
   ['Fall', /\bfall\b|\bfell\b|gir\s*(?:gaya|gayi|gaye|pada|padi)|गिर\s*(?:गया|गई|गए|पड़ा|पड़ी)/iu],
   ['Burns', /\bburns?\b|jal\s*(?:gaya|gayi|gaye)|जल\s*(?:गया|गई|गए)|झुलस/iu],
   ['Chest pain', /chest\s*pain|seene\s*(?:me|mein|main)\s*dard|सीने\s*में\s*दर्द/iu],
-  ['Breathing difficulty', /breathless|difficulty\s*breathing|breathing\s*(?:problem|difficulty)|saans\s*(?:ki\s*)?(?:taklif|problem|nahi)|सांस|साँस/iu],
+  ['Breathing difficulty', /breathless|difficulty\s*breathing|breathing\s*(?:problem|difficulty)|saa?ns(?:\s+[\p{L}]+){0,3}?\s+(?:taklif|takleef|problem|dikkat|nahi|tez|phool)|सांस|साँस/iu],
   ['Pregnancy / labour', /pregnan|labou?r\s*pain|delivery|prasav|प्रसव|डिलीवरी|गर्भवती/iu],
   ['Unconscious', /unconscious|behosh|बेहोश/iu],
   ['Snake bite', /snake\s*bite|saanp|सांप|साँप/iu],
@@ -77,10 +78,10 @@ const TREATMENTS = [
   // Up to 3 words may sit between "oxygen" and "start" ("oxygen humne start kar diya hai"), but never a "not"
   // word ("oxygen nahi diya" must NOT count as given).
   ['Oxygen started', /(?:oxygen|o2|ऑक्सीजन|ऑक्सिजन)(?:\s+(?!(?:nahi|nahin|nai|not|no|mat|na|नहीं|नही|मत)(?:\s|$))[\p{L}\p{M}]+){0,3}?\s+(?:started|start|on|given|chalu|shuru|lagaya|lagayi|laga\s*diya|laga\s*di|diya|de\s*diya|de\s*di|शुरू|चालू|लगाया|लगा\s*दिया|दिया|दे\s*दिया|दी|स्टार्टेड|स्टार्ट|ऑन)(?![\p{L}\p{M}])|(?:started|on|lagaya|laga\s*diya|de\s*diya|diya)\s*(?:the\s+)?oxygen|(?:humne|hamne|maine)\s+oxygen\s+(?:laga|de|start|chalu|shuru)/iu],
-  ['IV fluids started', /\biv\b|i\.v\.|\bdrip\b|saline|\bfluids?\b|ड्रिप|सलाइन/iu],
+  ['IV fluids started', /\biv\b|i\.v\.|\bdrip\b|\btrip\s+(?:laga\w*|start\w*|chalu|di|diya)|saline|\bfluids?\b|ड्रिप|सलाइन/iu],
   ['CPR given', /\bcpr\b|सीपीआर/iu],
   ['Bandage / dressing', /bandage|dressing|\bpatti\b|पट्टी|ड्रेसिंग/iu],
-  ['Splint applied', /splint|स्प्लिंट/iu],
+  ['Splint applied', /splint|plinth\s+laga\w*|स्प्लिंट/iu],
   ['Cervical collar', /cervical\s*collar|neck\s*collar|c[\s-]?collar|कॉलर/iu],
 ];
 
@@ -90,18 +91,23 @@ export function normalize(text) {
     .normalize('NFC')
     .replace(/[०-९]/g, (d) => String('०१२३४५६७८९'.indexOf(d)))
     .toLowerCase()
+    .replace(/\bb\s*\.?\s*p\s*\.?\s*s\s*\.?\s*c\b\.?/g, 'bp assi ') // "BP assi" sounds like "BPSC"
     .replace(/\bb\s*\.?\s*p\s*\.?(?=\s|\d|$)/g, 'bp ')
+    .replace(/\b(?:by|bay|bai|baai)([a-z]{4,})\b/g, (w, rest) => (isNumberWord(rest) ? `by ${rest}` : w))
     .replace(/बी\s*\.?\s*पी/g, 'बीपी')
     .replace(/\bs\s*\.?\s*p\s*\.?\s*o\s*\.?\s*(?:2|two|to)\b/g, 'spo2')
     .replace(/\bsp\s*0\s*2\b/g, 'spo2')
     .replace(/एसपीओ\s*(?:2|टू)/g, 'spo2')
     .replace(/\be\s*\.\s*t\s*\.\s*a\s*\.?/g, 'eta')
+    .replace(/\be\s+t\s+a\b/g, 'eta')
+    .replace(/\bo\s+(?:two|2)\b/g, 'o2')
     .replace(/ई\s*टी\s*ए/g, 'ईटीए')
     .replace(/।/g, ',')
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/^.*$/, normalizeNumberWords)
-    .replace(/^.*$/, englishNumbersToDigits);
+    .replace(/^.*$/, englishNumbersToDigits)
+    .replace(/\b(nh|n h)\s+(\d)\s+(\d)\b/g, 'nh $2$3');
 }
 
 function num(token) {
@@ -111,7 +117,10 @@ function num(token) {
 // "saath" (60) and "saat" (7) sound almost the same and speech engines often write "saat".
 // A BP of "90 by 7" is impossible, so after "by" the word saat / सात is read as 60.
 function bpLow(token) {
-  return /^(?:saat|सात)$/iu.test(String(token).trim()) ? 60 : num(token);
+  const t = String(token).trim();
+  if (/^(?:saat|सात)$/iu.test(t)) return 60;
+  if (/^(?:satra|satrah|सत्रह)$/iu.test(t)) return 70; // "sattar" (70) is often written as satra/satrah (17)
+  return num(token);
 }
 
 function setField(fields, key, value, heard) {
@@ -155,14 +164,23 @@ export function parse(rawText) {
   }
 
   if ((m = text.match(RE.location))) {
-    const nh = `NH-${(m[1] || m[2]).toUpperCase()}`;
+    const v = m[1] ? m[1].toUpperCase() : num(m[2]);
+    const nh = `NH-${v}`;
     fields.location = { value: nh, display: nh, heard: m[0], valid: true };
   }
 
   const injuries = INJURIES.filter(([, re]) => re.test(text)).map(([label]) => label);
   if (injuries.length) fields.injury = { value: injuries, display: injuries.join(', '), heard: injuries.join(', '), valid: true };
 
-  const treatments = TREATMENTS.filter(([, re]) => re.test(text)).map(([label]) => label);
+  // First aid said with "nahi / not / no" next to it ("CPR nahi diya", "IV abhi nahi lagaya") is NOT recorded.
+  const NOT = /(?:^|\s)(?:nahi|nahin|nai|not|no|mat|na|नहीं|नही|मत)(?=\s|$|[.,!?])/iu;
+  const treatments = TREATMENTS.filter(([, re]) => {
+    const m = text.match(re);
+    if (!m) return false;
+    const after = text.slice(m.index + m[0].length, m.index + m[0].length + 25);
+    const before = text.slice(Math.max(0, m.index - 12), m.index);
+    return !NOT.test(` ${m[0]} ${after.split(/[,.;]/)[0]}`) && !/(?:nahi|not|no|बिना|without)\s*$/iu.test(before);
+  }).map(([label]) => label);
   if (treatments.length) fields.treatment = { value: treatments, display: treatments.join(', '), heard: treatments.join(', '), valid: true };
 
   const hasFields = Object.keys(fields).length > 0;

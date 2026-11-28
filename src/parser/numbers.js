@@ -12,7 +12,7 @@ const LATIN = {
   25: 'pachchis pachees pachis pacchis', 26: 'chhabbis chabbis chhabbees', 27: 'sattais sattaees sattaes',
   28: 'atthais athais atthaees', 29: 'untis untees unatis', 30: 'tees tis',
   31: 'ikattis iktis ikattees', 32: 'battis battees', 33: 'taintis tetis tentees', 34: 'chautis chauntis chauntees',
-  35: 'paintis pentis paintees', 36: 'chhattis chattis chhattees', 37: 'saintis sentis saintees', 38: 'adtis artis adtees',
+  35: 'paintis pentis paintees pantis', 36: 'chhattis chattis chhattees', 37: 'saintis sentis saintees', 38: 'adtis artis adtees',
   39: 'untalis unchalis untaalees', 40: 'chalis chaalis chalees chaalees',
   41: 'iktalis iktaalis iktalees', 42: 'bayalis byalis bayaalees', 43: 'taintalis tentalis taintaalees',
   44: 'chauvalis chavalis chauvaalees', 45: 'paintalis pentalis paintaalees', 46: 'chhiyalis chiyalis chhiyaalees',
@@ -81,7 +81,9 @@ for (const [w] of WORD_MAP) if (/^[a-z]+$/.test(w) && !CANON.has(canon(w))) CANO
 
 /** Replace any spelling variant of a Hindi number word with the spelling the parser knows. */
 export function normalizeNumberWords(text) {
-  return text.replace(/[a-z]+/g, (w) => (w.length < 3 || WORD_MAP.has(w) ? w : CANON.get(canon(w)) || w));
+  // Only words of 5+ letters are fixed by sound ("atthaais", "chauraanve"). Shorter words must match exactly,
+  // otherwise normal words change: "sat" (saturation) became saat = 7 and "car" became char = 4.
+  return text.replace(/[a-z]+/g, (w) => (w.length < 5 || WORD_MAP.has(w) ? w : CANON.get(canon(w)) || w));
 }
 
 // English number words ("eighty", "one hundred twenty eight", "ninety-four") -> digits.
@@ -103,7 +105,13 @@ export function englishNumbersToDigits(text) {
     let total = null;
     let prev = null;
     for (const w of words) {
-      const startNew = total !== null && w !== 'hundred' && prev !== 'hundred' && (isTens(w) ? true : isTens(prev) ? false : true);
+      // "one forty" / "two twenty" = 140 / 220: one or two followed by a tens word is a hundreds number.
+      if (total !== null && isTens(w) && (prev === 'one' || prev === 'two') && total === EN[prev]) {
+        total = total * 100 + EN[w];
+        prev = w;
+        continue;
+      }
+      const startNew = total !== null && w !== 'hundred' && prev !== 'hundred' && (isTens(w) ? true : isTens(prev) ? EN[w] >= 10 : true);
       if (startNew) {
         groups.push(total);
         total = null;
@@ -115,6 +123,11 @@ export function englishNumbersToDigits(text) {
     groups.push(total);
     return `${groups.join(' ')}${/\s$/.test(run) ? ' ' : ''}`;
   });
+}
+
+/** Is this a Hindi number word (any common spelling)? Used to split "baypachaas" into "by pachaas". */
+export function isNumberWord(w) {
+  return WORD_MAP.has(w) || (w.length >= 5 && CANON.has(canon(w)));
 }
 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

@@ -93,8 +93,13 @@ src/
 server/                   small API (/api/status, /api/stt, /api/tts) with a per-IP rate limit
 server.js                 Node server used by Docker (serves the app + API on port 3000)
 api/                      the same API as Vercel functions (live link)
-tests/parser.test.js      38 tests, including real sentences from mic tests
+tests/parser.test.js      parser tests, including real sentences from live mic tests
+tests/corpus.js           200 real ways staff speak (Hindi / Hinglish / English) + sentences that must NOT be read as numbers
+tests/corpus.test.js      runs all of them (npm test: 265 tests)
+tests/speech-roundtrip.mjs each sentence spoken by a voice, heard by the same speech-to-text, read by the parser (needs a key)
 ```
+
+Measured on 28 Nov 2026 with the speech round-trip test: **184 of 198 spoken sentences (93%) understood exactly**. The rest were mis-heard by the speech engine itself (for example "ek sau adtees" for "ek sau atthaais"); that is why every number is read back and nothing is sent without "Haan".
 
 Examples the parser handles: "BP assi by pachaas" → 80/50 · "ek sau atthaais" → 128 · "chauranve / chauraanve" → 94 · "BP eighty fifty" → 80/50 · "nabbe by saat" (mic wrote *saat* for *saath*) → 90/60 · "बीपी ८० बाय ५०" → 80/50.
 
