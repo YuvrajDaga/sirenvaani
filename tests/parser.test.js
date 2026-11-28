@@ -187,7 +187,7 @@ describe('Never confirm by mistake', () => {
     expect(parse('Kya yeh sahi hai?').intent).not.toBe('confirm');
     expect(parse('sahi hai ki nahi ye wala patient ka number').intent).not.toBe('confirm');
     expect(parse('ok').intent).not.toBe('confirm');
-    expect(parse('ha').intent).not.toBe('confirm');
+    expect(parse('Ha.').intent).toBe('confirm'); // Google writes a quick "Haan" as "Ha." (29 Nov)
     expect(parse('Haan').intent).toBe('confirm');
     expect(parse('Yes, bhej do').intent).toBe('confirm');
   });

@@ -6,7 +6,9 @@ export async function sarvamAvailable() {
   try {
     const r = await fetch('/api/status', { cache: 'no-store' });
     if (!r.ok) return false;
-    return !!(await r.json()).sarvam;
+    const j = await r.json();
+    voiceDown = j.voice === false;
+    return !!j.sarvam;
   } catch {
     return false;
   }
@@ -18,6 +20,10 @@ export function onSarvamDown(fn) {
   downHandler = fn;
 }
 const reportDown = () => downHandler?.();
+let voiceDown = false;
+export function setVoiceDown(v) {
+  voiceDown = v;
+}
 
 // ---- Read-back voice (Sarvam Bulbul): speaks ANY text, e.g. the numbers the crew just said ----
 const ttsCache = new Map();
@@ -38,7 +44,7 @@ function fetchVoice(text) {
         .then((r) => {
           if (r.status === 402 || r.status === 503) {
             ttsCache.delete(text);
-            reportDown();
+            voiceDown = true; // browser voice from now on (listening is not affected)
           }
           return r.ok ? r.json() : null;
         })
@@ -52,6 +58,7 @@ function fetchVoice(text) {
  *  Resolves when finished (or on any error, so the app never gets stuck). */
 export async function sarvamSay(text) {
   stopSarvamVoice();
+  if (voiceDown) return false; // no Sarvam voice: the caller uses the browser voice at once
   const token = ++sayToken;
   // Small parts of 2 sentences, all requested at once: each is ready in under ~1 s, so the voice
   // never stops in the middle (one long part took 2.5 s and left a silent gap after the first word).

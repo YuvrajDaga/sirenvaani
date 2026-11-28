@@ -228,7 +228,9 @@ export function parse(rawText) {
   const denies = RE.deny.test(text) || /(?:^|\s)(?:galat|galt|wrong|incorrect|गलत|ग़लत)(?=\s|$|[.,!?])|sahi\s*nahi|theek\s*nahi|सही\s*नहीं/iu.test(text);
   const allWrong = denies && /(?:saare|sare|saari|sab|sabhi|all|पूरे|सारे|सब)\s/iu.test(text);
   // A confirmation must be short ("Haan", "Haan, sahi hai", "Yes, bhej do"). Long sentences are never a Haan.
-  const confirms = RE.confirm.test(text) && text.split(/\s+/).length <= 4 && !/kya\s*(?:yeh|ye)|क्या/.test(text);
+  const confirms =
+    (RE.confirm.test(text) && text.split(/\s+/).length <= 4 && !/kya\s*(?:yeh|ye)|क्या/.test(text)) ||
+    /^\W*(?:ha|haa+|haan+|hanji|haanji|ha\s*ji)\W*$/i.test(text); // "Ha." alone = a quick "Haan"
   let intent = 'none';
   if (hasFields) intent = denies ? 'correction' : 'data';
   else if (allWrong) intent = 'denyAll';
