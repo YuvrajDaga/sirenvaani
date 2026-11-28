@@ -386,7 +386,7 @@ export default function App() {
           <div className="emt-head">
             <Art name="ambulance" className="amb-art" fallback={<Ambulance size={46} className="amb-ic" />} />
             <div>
-              <h2>AMBULANCE CREW</h2>
+              <h2>AMBULANCE STAFF</h2>
               <p>The person treating the patient speaks here</p>
             </div>
             <span className="pill good duty">
