@@ -4,19 +4,41 @@ const ORDER = SECTIONS.flatMap((s) => s.keys);
 
 export const valuesOf = (card) => Object.fromEntries(Object.entries(card).map(([k, f]) => [k, f.value]));
 
-// Short read-back (live): only the values that must be checked by ear. Words like "head injury" stay on screen.
-const SPOKEN_KEYS = ['location', 'sex', 'age', 'bp', 'pulse', 'spo2', 'treatment', 'eta'];
+// Live read-back: EVERYTHING the staff said, in 3 short lines, the same words on screen and in the voice:
+// "Road accident, NH 62, male 35, head injury. BP 80 by 50, pulse 128, oxygen 94. Oxygen started, 8 minute mein. Kya yeh sahi hai?"
+// short=false = the older full sentence form, kept only for the recorded 30-second demo clip.
+const MISSING_NAMES = { bp: 'BP', pulse: 'pulse', spo2: 'oxygen' };
+// lower-case the first letter, but keep short forms like "IV" / "CPR"; drop "(as reported)" when speaking
+const lower = (s) => (/^[A-Z]{2}/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1)).replace(/\s*\(as reported\)/, '');
 
-/** "Male. Age 35. Blood pressure 80 by 50. Pulse 128. Oxygen 94. 8 minute mein. Kya yeh sahi hai?"
- *  short=false reads every field (used by the recorded 30-second demo, whose voice clip says the full version). */
-const MISSING_NAMES = { bp: 'Blood pressure', pulse: 'Pulse', spo2: 'Oxygen' };
-export function readbackText(card, keys, { short = true, missing = false } = {}) {
-  let use = ORDER.filter((k) => keys.includes(k) && card[k]);
-  if (short && use.some((k) => SPOKEN_KEYS.includes(k))) use = use.filter((k) => SPOKEN_KEYS.includes(k));
-  const parts = use.map((k) => spokenValue(k, card[k].value, short));
-  // Never let a reading silently disappear: say which ones were not heard.
+function shortLines(card, use, missing) {
+  const has = (k) => use.includes(k);
+  const v = (k) => card[k].value;
+  const what = [];
+  if (has('incident')) what.push(v('incident'));
+  if (has('location')) what.push(String(v('location')).replace('-', ' '));
+  if (has('sex') || has('age')) what.push([has('sex') ? (v('sex') === 'F' ? 'female' : 'male') : 'age', has('age') ? v('age') : ''].join(' ').trim());
+  if (has('injury')) what.push(...v('injury').map(lower));
+  const body = [];
+  if (has('bp')) body.push(`BP ${v('bp').sys} by ${v('bp').dia}`);
+  if (has('pulse')) body.push(`pulse ${v('pulse')}`);
+  if (has('spo2')) body.push(`oxygen ${v('spo2')}`);
   const miss = missing ? Object.keys(MISSING_NAMES).filter((k) => !card[k]) : [];
-  if (miss.length) parts.push(`${miss.map((k) => MISSING_NAMES[k]).join(', ')} nahi suna`);
+  if (miss.length) body.push(`${miss.map((k) => MISSING_NAMES[k]).join(', ')} nahi suna`);
+  const rest = [];
+  if (has('treatment')) rest.push(...v('treatment').map(lower));
+  if (has('eta')) rest.push(`${v('eta')} minute mein`);
+  const cap = (arr) => (arr.length ? arr.join(', ').replace(/^./, (c) => c.toUpperCase()) : '');
+  return [cap(what), cap(body), cap(rest)].filter(Boolean);
+}
+
+export function readbackText(card, keys, { short = true, missing = false } = {}) {
+  const use = ORDER.filter((k) => keys.includes(k) && card[k]);
+  if (short) {
+    const lines = shortLines(card, use, missing);
+    return lines.length ? `${lines.join('. ')}. Kya yeh sahi hai?` : '';
+  }
+  const parts = use.map((k) => spokenValue(k, card[k].value));
   return parts.length ? `${parts.join('. ')}. Kya yeh sahi hai?` : '';
 }
 

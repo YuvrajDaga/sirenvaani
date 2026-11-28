@@ -274,7 +274,7 @@ describe('wrong-words anywhere, and a read-back that never hides a reading', () 
   it('full read-back reads every number and says which reading was not heard', () => {
     const card = { sex: { value: 'M' }, age: { value: 35 }, spo2: { value: 94 }, eta: { value: 8 } };
     expect(readbackText(card, Object.keys(card), { missing: true }))
-      .toBe('Male. Age 35. Oxygen 94. 8 minute mein. Blood pressure, Pulse nahi suna. Kya yeh sahi hai?');
+      .toBe('Male 35. Oxygen 94, BP, pulse nahi suna. 8 minute mein. Kya yeh sahi hai?');
   });
 });
 describe('highway said in full (28 Nov)', () => {
@@ -315,7 +315,7 @@ describe('first aid said naturally (28 Nov, his live sentence)', () => {
     const p = parse('National Highway fifty four road accident male paintis head injury BP assi by pachaas pulse ek sau athaees oxygen chauranve oxygen humne start kar diya hai aur hum aath minute mein pahunchne wale hain.');
     const card = Object.fromEntries(Object.entries(p.fields).map(([k, v]) => [k, { ...v, status: 'pending' }]));
     expect(readbackText(card, Object.keys(card), { missing: true }))
-      .toBe('NH 54. Male. Age 35. Blood pressure 80 by 50. Pulse 128. Oxygen 94. Oxygen started. 8 minute mein. Kya yeh sahi hai?');
+      .toBe('Road accident, NH 54, male 35, head injury. BP 80 by 50, pulse 128, oxygen 94. Oxygen started, 8 minute mein. Kya yeh sahi hai?');
   });
 });
 describe('BP said in many ways, and never a false BP (28 Nov night)', () => {
@@ -332,5 +332,16 @@ describe('BP said in many ways, and never a false BP (28 Nov night)', () => {
     expect(f.treatment.value).toEqual(['Oxygen started']);
     expect(f.eta.value).toBe(9);
     expect(f.age.value).toBe(35);
+  });
+});
+
+describe('full short read-back wording (28 Nov night)', () => {
+  const rb = (s) => { const f = parse(s).fields; const c = Object.fromEntries(Object.entries(f).map(([k, v]) => [k, { ...v, status: 'pending' }])); return readbackText(c, Object.keys(c), { missing: true }); };
+  it('reads everything said, short form', () => {
+    expect(rb('female 60 saal, gir gayi hai, sir mein chot, haddi toot gayi, BP ek sau saath by nabbe, pulse sau, oxygen baanve, IV start kiya, oxygen de diya, pandrah minute'))
+      .toBe('Fall, female 60, head injury, fracture. BP 160 by 90, pulse 100, oxygen 92. Oxygen started, IV fluids started, 15 minute mein. Kya yeh sahi hai?');
+  });
+  it('says what was not heard', () => {
+    expect(rb('Road accident male 35 head injury BP assi by pachaas')).toBe('Road accident, male 35, head injury. BP 80 by 50, pulse, oxygen nahi suna. Kya yeh sahi hai?');
   });
 });
