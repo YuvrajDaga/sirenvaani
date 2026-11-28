@@ -3,7 +3,7 @@ import { Zap, Languages, KeyRound, ShieldCheck, Radio, Volume2, Check, X, Keyboa
 import { parse } from './parser/parse.js';
 import { FIELD_LABELS } from './parser/vitals.js';
 import { useSpeech } from './lib/useSpeech.js';
-import { speak, chime, createSiren } from './lib/audio.js';
+import { speak, stopSpeaking, chime, createSiren } from './lib/audio.js';
 import { readbackText, whatsappText, isRoadAccident } from './lib/handover.js';
 import Art from './components/Art.jsx';
 import MicButton from './components/MicButton.jsx';
@@ -89,9 +89,30 @@ export default function App() {
   const stateRef = useRef();
   stateRef.current = { card, stage, readKeys, log, events, lowConf, lang };
 
+  // Read-back voice is OFF by default: browser voices are often robotic or slow to start.
+  const [voiceOn, setVoiceOn] = useState(() => {
+    try {
+      return localStorage.getItem('sv-voice') === 'on';
+    } catch {
+      return false;
+    }
+  });
+  const voiceRef = useRef(voiceOn);
+  voiceRef.current = voiceOn;
+  const toggleVoice = () => {
+    const next = !voiceOn;
+    setVoiceOn(next);
+    if (!next) stopSpeaking();
+    try {
+      localStorage.setItem('sv-voice', next ? 'on' : 'off');
+    } catch {
+      /* storage blocked: setting lasts for this visit only */
+    }
+  };
+
   const say = useCallback((text, spoken) => {
     setMsg(text);
-    if (spoken) speak(spoken, stateRef.current.lang);
+    if (spoken && voiceRef.current) speak(spoken);
   }, []);
 
   const flashKeys = (keys) => {
@@ -443,7 +464,12 @@ export default function App() {
           <div className={`rb-box ${readback ? 'on' : ''}`}>
             <Volume2 size={24} className="box-ic" />
             <div>
-              <div className="box-label">App reads it back &middot; कृपया पुष्टि करें</div>
+              <div className="box-label">
+                App reads it back &middot; कृपया पुष्टि करें
+                <button type="button" className={`voice-tg ${voiceOn ? 'on' : ''}`} onClick={toggleVoice} aria-pressed={voiceOn}>
+                  {voiceOn ? '🔊 Voice on' : '🔇 Voice off'}
+                </button>
+              </div>
               <p>{readback || msg}</p>
               {!readback && Object.keys(card).length === 0 && !demo && (
                 <div className="say-this">

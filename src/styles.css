@@ -116,6 +116,10 @@ button:disabled { cursor: not-allowed; }
   background: var(--card); border: 1.5px solid rgba(59, 130, 246, 0.45); }
 .rb-box { border-color: rgba(168, 85, 247, 0.55); }
 .rb-box.on { box-shadow: 0 0 18px rgba(168, 85, 247, 0.4); }
+.rb-box.on p { font-size: 19px; font-weight: 700; color: #fff; }
+.voice-tg { margin-left: auto; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line);
+  background: rgba(5, 9, 17, 0.7); color: var(--muted); }
+.voice-tg.on { border-color: var(--green); color: #b9ffe0; }
 .box-ic { color: var(--lav); flex: none; margin-top: 2px; }
 .box-label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--lav); font-weight: 600; font-size: 14px; }
 .box-label small { color: var(--muted); font-weight: 400; }
