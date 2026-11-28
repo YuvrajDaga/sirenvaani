@@ -115,6 +115,18 @@ export const CORPUS = [
   { s: 'आठ मिनट में पहुंचेंगे', e: { eta: 8 } },
   { s: 'hum 7 minute mein aa rahe hain', e: { eta: 7 } },
 
+  // arrival time in hours (28 Nov: "aadhe ghante mein pahunchenge" was missed)
+  { s: 'aadhe ghante mein pahunchenge', e: { eta: 30 } },
+  { s: 'aadha ghanta lagega', e: { eta: 30 } },
+  { s: 'ek ghante mein', e: { eta: 60 } },
+  { s: 'do ghante', e: { eta: 120 } },
+  { s: 'dedh ghante mein', e: { eta: 90 } },
+  { s: 'pauna ghanta', e: { eta: 45 } },
+  { s: 'sawa ghanta', e: { eta: 75 } },
+  { s: 'half an hour', e: { eta: 30 } },
+  { s: '2 hours', e: { eta: 120 } },
+  { s: 'आधे घंटे में पहुंचेंगे', e: { eta: 30 } },
+
   // ---------- Highway ----------
   { s: 'NH 54', e: { loc: 'NH-54' } },
   { s: 'NH-62', e: { loc: 'NH-62' } },
@@ -161,6 +173,23 @@ export const CORPUS = [
   { s: 'seene mein dard', e: { inc: 'Chest pain' } },
   { s: 'saans lene mein taklif', e: { inc: 'Breathing difficulty' } },
   { s: 'patient behosh hai', e: { inc: 'Unconscious' } },
+
+  { s: 'train accident hua', e: { inc: 'Train accident' } },
+  { s: 'train se takkar', e: { inc: 'Train accident' } },
+  { s: 'railway accident', e: { inc: 'Train accident' } },
+  { s: 'aag lagi hai', e: { inc: 'Fire / burns' } },
+  { s: 'paani mein doob gaya', e: { inc: 'Drowning' } },
+  { s: 'current laga hai', e: { inc: 'Electric shock' } },
+  { s: 'maarpeet hui, chaku laga', e: { inc: 'Assault / fight' } },
+  { s: 'heart attack aaya', e: { inc: 'Heart attack (as reported)' } },
+  { s: 'mirgi ka daura', e: { inc: 'Seizure / fits' } },
+  { s: 'kutte ne kaata', e: { inc: 'Animal / dog bite' } },
+  { s: 'fits nahi aaye', no: ['incident'] },
+  { s: 'no head injury', no: ['injury'] },
+  { s: 'sir mein chot nahi hai', no: ['injury'] },
+  { s: 'accident nahi hua, patient gir gaya', e: { inc: 'Fall' } },
+  { s: 'train accident, male 40, sir mein chot, BP nabbe by saath, pulse 128, oxygen nabbe, oxygen start kiya, aadhe ghante mein pahunchenge',
+    e: { inc: 'Train accident', age: 40, sex: 'M', inj: ['Head injury'], bp: [90, 60], pulse: 128, spo2: 90, tx: ['Oxygen started'], eta: 30 } },
 
   // ---------- Yes / no ----------
   { s: 'Haan', e: { intent: 'confirm' } },

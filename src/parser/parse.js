@@ -53,7 +53,16 @@ const RE = {
 };
 
 const INCIDENTS = [
+  ['Train accident', /train\s*(?:se\s*)?(?:accident|hadsa|durghatna|takkar|se\s*kat)|rail\w*\s*(?:accident|hadsa|durghatna)|ट्रेन\s*(?:एक्सीडेंट|दुर्घटना|हादसा)|रेल\s*(?:दुर्घटना|हादसा)/iu],
   ['Road accident', /road\s*(?:traffic\s*)?accident|\brta\b|sadak\s*(?:durghatna|hadsa)|सड़क\s*(?:दुर्घटना|हादसा)|रोड\s*(?:एक्सीडेंट|ऐक्सीडेंट|एक्सिडेंट|ऐक्सिडेंट)|highway\s*accident|bike\s*accident|truck\s*accident|car\s*accident|collision|takkar|टक्कर/iu],
+  ['Fire / burns', /\bfire\b|aag\s*(?:lag|me|mein|se)|आग/iu],
+  ['Drowning', /drown|doob\w*|dub\s*(?:gaya|gayi)|डूब/iu],
+  ['Electric shock', /electric\s*shock|current\s*(?:laga|lag\s*gaya|se)|bijli\s*(?:ka\s*)?(?:jhatka|shock|lagi|laga)|करंट|बिजली/iu],
+  ['Assault / fight', /assault|maar\s*peet|marpeet|maarpeet|ladai|jhagda|chaku|knife|stab|goli|gunshot|मारपीट|झगड़ा|चाकू|गोली/iu],
+  ['Heart attack (as reported)', /heart\s*attack|dil\s*ka\s*daura|हार्ट\s*अटैक|दिल\s*का\s*दौरा/iu],
+  ['Stroke (as reported)', /\bstroke\b|lakwa|laqwa|paralysis|लकवा/iu],
+  ['Seizure / fits', /seizure|fits?\b|mirgi|मिर्गी|daura\s*pada|दौरा\s*पड़ा/iu],
+  ['Animal / dog bite', /dog\s*bite|kutte\s*ne\s*kaata|kutta\s*kaat|animal\s*bite|कुत्ते\s*ने\s*काटा/iu],
   ['Accident', /accident|durghatna|दुर्घटना|एक्सीडेंट|ऐक्सीडेंट|एक्सिडेंट|हादसा/iu],
   ['Fall', /\bfall\b|\bfell\b|gir\s*(?:gaya|gayi|gaye|pada|padi)|गिर\s*(?:गया|गई|गए|पड़ा|पड़ी)/iu],
   ['Burns', /\bburns?\b|jal\s*(?:gaya|gayi|gaye)|जल\s*(?:गया|गई|गए)|झुलस/iu],
@@ -110,6 +119,30 @@ export function normalize(text) {
     .replace(/\b(nh|n h)\s+(\d)\s+(\d)\b/g, 'nh $2$3');
 }
 
+// Arrival time said in hours. Returns { minutes, heard } or null.
+const HOUR = '(?:ghanta|ghante|ghanton|ghante|hour|hours|hr|hrs|घंटा|घंटे|घण्टे)';
+const HOUR_FRACTIONS = [
+  [new RegExp(`${B}(?:aadha|aadhe|adha|adhe|aada|aade|आधा|आधे)\\s*${HOUR}${E}|${B}half\\s*(?:an\\s*)?hour${E}`, 'iu'), 30],
+  [new RegExp(`${B}(?:pauna|paune|पौना|पौने)\\s*${HOUR}${E}`, 'iu'), 45],
+  [new RegExp(`${B}(?:sawa|savaa|sava|सवा)\\s*${HOUR}${E}`, 'iu'), 75],
+  [new RegExp(`${B}(?:dedh|derh|dedha|डेढ़|डेढ)\\s*${HOUR}${E}|${B}(?:an?\\s*)?hour\\s*and\\s*a\\s*half${E}`, 'iu'), 90],
+  [new RegExp(`${B}(?:dhai|dhaai|ढाई)\\s*${HOUR}${E}`, 'iu'), 150],
+  [new RegExp(`${B}an\\s*hour${E}`, 'iu'), 60],
+];
+const HOURS_N = new RegExp(`${N}\\s*${HOUR}${E}`, 'iu');
+function hoursToMinutes(text) {
+  for (const [re, minutes] of HOUR_FRACTIONS) {
+    const m = text.match(re);
+    if (m) return { minutes, heard: m[0] };
+  }
+  const m = text.match(HOURS_N);
+  if (m) {
+    const n = num(m[1]);
+    if (n && n <= 4) return { minutes: n * 60, heard: m[0] };
+  }
+  return null;
+}
+
 function num(token) {
   return toNumber(token);
 }
@@ -126,6 +159,17 @@ function bpLow(token) {
 function setField(fields, key, value, heard) {
   const ok = plausible(key, value);
   fields[key] = { value, display: formatValue(key, value), heard, valid: ok };
+}
+
+// Anything said with "nahi / not / no" right next to it ("CPR nahi diya", "fits nahi aaye", "no head injury")
+// is NOT recorded. Used for incidents, injuries and first aid.
+const NOT = /(?:^|\s)(?:nahi|nahin|nai|not|no|mat|na|नहीं|नही|मत)(?=\s|$|[.,!?])/iu;
+function saidWithoutNot(text, re) {
+  const m = text.match(re);
+  if (!m) return false;
+  const after = text.slice(m.index + m[0].length, m.index + m[0].length + 25);
+  const before = text.slice(Math.max(0, m.index - 12), m.index);
+  return !NOT.test(` ${m[0]} ${after.split(/[,.;]/)[0]}`) && !/(?:nahi|not|no|बिना|without)\s*$/iu.test(before);
 }
 
 /**
@@ -157,10 +201,14 @@ export function parse(rawText) {
   else if (RE.male.test(text)) fields.sex = { value: 'M', display: 'Male', heard: text.match(RE.male)[0], valid: true };
 
   if ((m = text.match(RE.etaMin)) || (m = text.match(RE.etaKey))) setField(fields, 'eta', num(m[1]), m[0]);
+  else {
+    const h = hoursToMinutes(text);
+    if (h) setField(fields, 'eta', h.minutes, h.heard);
+  }
 
   for (const [label, re] of INCIDENTS) {
     const hit = text.match(re);
-    if (hit) { fields.incident = { value: label, display: label, heard: hit[0], valid: true }; break; }
+    if (hit && saidWithoutNot(text, re)) { fields.incident = { value: label, display: label, heard: hit[0], valid: true }; break; }
   }
 
   if ((m = text.match(RE.location))) {
@@ -169,18 +217,10 @@ export function parse(rawText) {
     fields.location = { value: nh, display: nh, heard: m[0], valid: true };
   }
 
-  const injuries = INJURIES.filter(([, re]) => re.test(text)).map(([label]) => label);
+  const injuries = INJURIES.filter(([, re]) => saidWithoutNot(text, re)).map(([label]) => label);
   if (injuries.length) fields.injury = { value: injuries, display: injuries.join(', '), heard: injuries.join(', '), valid: true };
 
-  // First aid said with "nahi / not / no" next to it ("CPR nahi diya", "IV abhi nahi lagaya") is NOT recorded.
-  const NOT = /(?:^|\s)(?:nahi|nahin|nai|not|no|mat|na|नहीं|नही|मत)(?=\s|$|[.,!?])/iu;
-  const treatments = TREATMENTS.filter(([, re]) => {
-    const m = text.match(re);
-    if (!m) return false;
-    const after = text.slice(m.index + m[0].length, m.index + m[0].length + 25);
-    const before = text.slice(Math.max(0, m.index - 12), m.index);
-    return !NOT.test(` ${m[0]} ${after.split(/[,.;]/)[0]}`) && !/(?:nahi|not|no|बिना|without)\s*$/iu.test(before);
-  }).map(([label]) => label);
+  const treatments = TREATMENTS.filter(([, re]) => saidWithoutNot(text, re)).map(([label]) => label);
   if (treatments.length) fields.treatment = { value: treatments, display: treatments.join(', '), heard: treatments.join(', '), valid: true };
 
   const hasFields = Object.keys(fields).length > 0;

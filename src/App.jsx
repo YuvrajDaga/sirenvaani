@@ -110,6 +110,8 @@ export default function App() {
     sarvamAvailable().then(setSarvamOn);
   }, []);
   const stateRef = useRef();
+  const lastSentId = useRef(null); // the patient just sent to the hospital
+  const updatingId = useRef(null); // set while the staff add a late detail (e.g. the time) to that patient
   stateRef.current = { card, stage, readKeys, log, events, lowConf, lang };
 
   // Read-back voice: pre-recorded natural voice clips, ON by default (can be muted).
@@ -203,8 +205,9 @@ export default function App() {
     if (keys.some((k) => c[k].status === 'check')) return readBack(c);
     const confirmed = Object.fromEntries(keys.map((k) => [k, { ...c[k], status: 'confirmed' }]));
     const allEvents = [...ev, { type: 'confirmed', at: Date.now(), text: 'Confirmed (Haan) → Sent to hospital' }];
+    const updating = updatingId.current;
     const h = {
-      id: Date.now(),
+      id: updating || Date.now(),
       sentAt: Date.now(),
       fields: confirmed,
       log: l,
@@ -216,10 +219,12 @@ export default function App() {
     setEvents(allEvents);
     setStage('sent');
     setReadback('');
-    setEr((prev) => [h, ...prev]);
+    setEr((prev) => (updating && prev.some((x) => x.id === updating) ? prev.map((x) => (x.id === updating ? { ...h, updated: true } : x)) : [h, ...prev]));
+    lastSentId.current = h.id;
+    updatingId.current = null;
     setCopied(false);
     chime();
-    say('Sent to the hospital ✓ Press “New patient” for the next one.', 'Hospital ko bhej diya');
+    say(updating ? 'Updated at the hospital ✓' : 'Sent to the hospital ✓ Press “New patient” for the next one.', 'Hospital ko bhej diya');
     return undefined;
   }, [readBack, say]);
 
@@ -249,25 +254,37 @@ export default function App() {
           base[k] = f.status === 'pending' && rk.includes(k) && !p.fields[k] ? { ...f, status: 'confirmed' } : f;
         }
         const { next, changes } = mergeFields(base, p.fields);
+        const added = Object.keys(p.fields).filter((k) => !c[k]); // something new, e.g. the time said later
         const upd = Object.keys(p.fields).map((k) => ({
           type: 'updated',
           at: Date.now(),
-          text: `Correction (crew): “${clip(text, 34)}” → Updated: ${FIELD_LABELS[k]} ${next[k].display}`,
+          text: `${c[k] ? 'Correction' : 'Added'} (crew): “${clip(text, 34)}” → ${FIELD_LABELS[k]} ${next[k].display}`,
         }));
         setCard(next);
         setLog([...l, ...changes]);
         setEvents([...ev, ...upd]);
         flashKeys(Object.keys(p.fields));
-        return readBack(next, Object.keys(p.fields));
+        // New details: read back the WHOLE updated report (nothing seems to disappear).
+        // A pure correction ("Nahi, BP nabbe by saath"): read back only the corrected value.
+        return added.length ? readBack(next) : readBack(next, Object.keys(p.fields));
       }
 
       let base = c;
       let baseLog = l;
       let baseEv = ev;
       if (st === 'sent') {
-        base = {};
-        baseLog = [];
-        baseEv = [];
+        // Said after "Haan", e.g. the time they forgot: only time / highway / first aid = an update to the SAME
+        // patient (all earlier details stay). Any reading like BP, age or what happened = a new patient.
+        const keys = Object.keys(p.fields);
+        const updateOnly = p.intent === 'data' && keys.length > 0 && keys.every((k) => ['eta', 'location', 'treatment'].includes(k));
+        if (updateOnly && lastSentId.current) {
+          updatingId.current = lastSentId.current;
+        } else {
+          updatingId.current = null;
+          base = {};
+          baseLog = [];
+          baseEv = [];
+        }
       }
       if (p.intent === 'confirm') {
         if (Object.keys(base).length) return readBack(base);
@@ -456,6 +473,8 @@ export default function App() {
   };
   const reset = () => {
     clearExample();
+    lastSentId.current = null;
+    updatingId.current = null;
     setCard({});
     setLog([]);
     setEvents([]);

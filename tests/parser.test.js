@@ -342,6 +342,6 @@ describe('full short read-back wording (28 Nov night)', () => {
       .toBe('Fall, female 60, head injury, fracture. BP 160 by 90, pulse 100, oxygen 92. Oxygen started, IV fluids started, 15 minute mein. Kya yeh sahi hai?');
   });
   it('says what was not heard', () => {
-    expect(rb('Road accident male 35 head injury BP assi by pachaas')).toBe('Road accident, male 35, head injury. BP 80 by 50, pulse, oxygen nahi suna. Kya yeh sahi hai?');
+    expect(rb('Road accident male 35 head injury BP assi by pachaas')).toBe('Road accident, male 35, head injury. BP 80 by 50, pulse, oxygen, time nahi suna. Kya yeh sahi hai?');
   });
 });

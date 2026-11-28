@@ -7,7 +7,7 @@ export const valuesOf = (card) => Object.fromEntries(Object.entries(card).map(([
 // Live read-back: EVERYTHING the staff said, in 3 short lines, the same words on screen and in the voice:
 // "Road accident, NH 62, male 35, head injury. BP 80 by 50, pulse 128, oxygen 94. Oxygen started, 8 minute mein. Kya yeh sahi hai?"
 // short=false = the older full sentence form, kept only for the recorded 30-second demo clip.
-const MISSING_NAMES = { bp: 'BP', pulse: 'pulse', spo2: 'oxygen' };
+const MISSING_NAMES = { bp: 'BP', pulse: 'pulse', spo2: 'oxygen', eta: 'time' };
 // lower-case the first letter, but keep short forms like "IV" / "CPR"; drop "(as reported)" when speaking
 const lower = (s) => (/^[A-Z]{2}/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1)).replace(/\s*\(as reported\)/, '');
 
@@ -15,7 +15,7 @@ function shortLines(card, use, missing) {
   const has = (k) => use.includes(k);
   const v = (k) => card[k].value;
   const what = [];
-  if (has('incident')) what.push(v('incident'));
+  if (has('incident')) what.push(String(v('incident')).replace(/\s*\(as reported\)/, ''));
   if (has('location')) what.push(String(v('location')).replace('-', ' '));
   if (has('sex') || has('age')) what.push([has('sex') ? (v('sex') === 'F' ? 'female' : 'male') : 'age', has('age') ? v('age') : ''].join(' ').trim());
   if (has('injury')) what.push(...v('injury').map(lower));
