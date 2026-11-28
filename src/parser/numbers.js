@@ -24,7 +24,7 @@ const LATIN = {
   66: 'chhiyasath chiyasath chhiyaasath', 67: 'sadsath sarsath', 68: 'adsath arsath adsaath', 69: 'unhattar', 70: 'sattar',
   71: 'ikhattar ikahattar', 72: 'bahattar', 73: 'tihattar', 74: 'chauhattar', 75: 'pachhattar pachattar',
   76: 'chhihattar chihattar', 77: 'sathattar satattar satahattar', 78: 'athattar atthattar', 79: 'unasi unaasi unyasi',
-  80: 'assi assee asi',
+  80: 'assi assee asi assy aisi asee',
   81: 'ikyasi ikyaasi', 82: 'bayasi byaasi', 83: 'tirasi tiraasi', 84: 'chaurasi chauraasi', 85: 'pachasi pachaasi',
   86: 'chhiyasi chiyasi', 87: 'sattasi sattaasi', 88: 'atthasi athasi athaasi', 89: 'navasi nawasi nawaasi',
   90: 'nabbe nabbay nabe nabbey',

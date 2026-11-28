@@ -318,3 +318,19 @@ describe('first aid said naturally (28 Nov, his live sentence)', () => {
       .toBe('NH 54. Male. Age 35. Blood pressure 80 by 50. Pulse 128. Oxygen 94. Oxygen started. 8 minute mein. Kya yeh sahi hai?');
   });
 });
+describe('BP said in many ways, and never a false BP (28 Nov night)', () => {
+  const good = ['BP eighty, fifty', 'BP 80, 50', 'BP assi, pachaas', 'BP assy by pachaas', 'BP 80-50', 'BP aisi by pachaas',
+    'BP assi upar pachaas', 'BP assi aur pachaas', 'BP 80 x 50', 'BP assi ba pachaas', 'BP assi ko pachaas', 'BP 80 on 50', 'BP assi baye pachas'];
+  for (const s of good) it(`"${s}" -> 80/50`, () => expect(parse(s).fields.bp.value).toEqual({ sys: 80, dia: 50 }));
+  const never = ['age 35 aur 8 minute mein pahunchenge', 'male 35 on NH 54', 'oxygen 94 aur 8 minute', 'NH 54 aur 8 minute', 'pulse 128 ko oxygen 94'];
+  for (const s of never) it(`"${s}" is never a BP`, () => expect(parse(s).fields.bp).toBeUndefined());
+  it('his 28 Nov 9 pm sentence (nau minute) is read fully', () => {
+    const f = parse('Road accident male paintis, head injury, BP assi by pachaas, pulse ek sau atthais, oxygen chauranve hai and like oxygen humne start kar diya hai aur hospital walon ko keh dena hum nau minute mein pahunchne wale hain.').fields;
+    expect(f.bp.value).toEqual({ sys: 80, dia: 50 });
+    expect(f.pulse.value).toBe(128);
+    expect(f.spo2.value).toBe(94);
+    expect(f.treatment.value).toEqual(['Oxygen started']);
+    expect(f.eta.value).toBe(9);
+    expect(f.age.value).toBe(35);
+  });
+});

@@ -16,7 +16,8 @@ const kw = (alts) => `${B}(?:${alts})${E}`;
 const rx = (src) => new RegExp(src, 'iu');
 
 const BP_KEY = 'bp|blood\\s*pressure|बीपी|ब्लड\\s*प्रेशर|रक्तचाप';
-const BY = `\\s*(?:\\/|${B}(?:by|bye|bai|baai|over|upon|bata|batta|par|pe|per|पर|पे|बाय|बाई|ओवर|बटा)${E})\\s*`;
+const BY = `\\s*(?:\\/|${B}(?:by|bye|baye|bai|baai|over|upon|bata|batta|par|pe|per|पर|पे|बाय|बाई|ओवर|बटा)${E})\\s*`;
+const BY_AFTER_BP = `(?:${BY}|\\s*[,\\-–]\\s*|\\s+${B}(?:ba|upar|on|ko|aur|and|x|ऊपर|और)${E}\\s+|\\s+)`;
 const PULSE_KEY = 'pulse|heart\\s*rate|hr|nabz|nadi|naadi|पल्स|नब्ज़|नब्ज|नाड़ी|हार्ट\\s*रेट';
 const SPO2_KEY =
   'spo2|sats?|saturation|o2\\s*sat(?:uration)?|oxygen(?:\\s*(?:saturation|level|sat))?|' +
@@ -30,7 +31,7 @@ const MALE = 'male|mail|man|aadmi|admi|purush|ladka|boy|gents|पुरुष|�
 
 const RE = {
   // After the word BP, the two numbers may come with "by" or with just a space ("BP 80 50").
-  bp: rx(`${kw(BP_KEY)}${SEP}${N}(?:${BY}|\\s+)${N}`),
+  bp: rx(`${kw(BP_KEY)}${SEP}${N}${BY_AFTER_BP}${N}`),
   bpLoose: rx(`${N}${BY}${N}`),
   // Only one number after BP ("BP 85"): kept, but marked "please repeat" so it is never dropped silently.
   bpOne: rx(`${kw(BP_KEY)}${SEP}${N}`),
