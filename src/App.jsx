@@ -25,7 +25,7 @@ const LANGS = [
 export const SAMPLES = [
   {
     label: 'Hinglish sample',
-    text: 'Road accident NH-62, male 35, head injury, BP assi by pachaas, pulse 128, oxygen level 94, oxygen started, 8 minute ETA',
+    text: 'Road accident NH-62, male 35, head injury, BP assi by pachaas, pulse 128, oxygen level 94, oxygen started, 8 minute mein pahunchenge',
   },
   {
     label: 'Hindi sample',
@@ -35,7 +35,7 @@ export const SAMPLES = [
   { label: '"Nahi, BP 90 by 60"', text: 'Nahi, BP 90 by 60' },
 ];
 
-export const SAY_THIS = 'Road accident, male 35, BP assi by pachaas, pulse 128, oxygen started, 8 minute ETA';
+export const SAY_THIS = 'Road accident, male 35, BP assi by pachaas, pulse 128, oxygen started, 8 minute mein pahunchenge';
 const START_MSG = `Tap the mic and say: “${SAY_THIS}” — then say “Haan”. Or press ▶ Play demo.`;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const clip = (s, n = 42) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);

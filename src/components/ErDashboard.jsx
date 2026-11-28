@@ -90,7 +90,7 @@ export default function ErDashboard({ handovers, onAck, onCopy, copied, onDemo, 
               <span>1</span>
               <div>
                 <b>Speak</b> &mdash; tap the mic on the left (ambulance side) and say:
-                <em className="line">&ldquo;Road accident, male 35, BP assi by pachaas, pulse 128, oxygen started, 8 minute ETA&rdquo;</em>
+                <em className="line">&ldquo;Road accident, male 35, BP assi by pachaas, pulse 128, oxygen started, 8 minute mein pahunchenge&rdquo;</em>
               </div>
             </li>
             <li>
