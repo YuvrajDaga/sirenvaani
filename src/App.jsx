@@ -41,7 +41,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Which pre-recorded Sulafat clip matches what the app wants to say.
 const DEMO_FIELDS = parse(SAMPLES[0].text).fields;
-const DEMO_READBACK = readbackText(DEMO_FIELDS, Object.keys(DEMO_FIELDS));
+const DEMO_READBACK = readbackText(DEMO_FIELDS, Object.keys(DEMO_FIELDS), { short: false });
 const FIX_READBACK = 'Blood pressure 90 by 60. Kya yeh sahi hai?';
 function clipFor(spoken) {
   if (spoken === DEMO_READBACK) return 'readback_demo';
@@ -178,7 +178,7 @@ export default function App() {
         return;
       }
       const pending = keys ?? Object.keys(cardNow).filter((k) => cardNow[k].status === 'pending');
-      const text = readbackText(cardNow, pending);
+      const text = readbackText(cardNow, pending, { short: !demoRef.current });
       setReadKeys(pending);
       setStage('readback');
       if (!text) {
@@ -319,6 +319,15 @@ export default function App() {
   // Hands-free: one tap turns it on; after that the mic re-opens by itself whenever the app is quiet.
   const [handsFree, setHandsFree] = useState(false);
   const tapMic = () => {
+    // Tapping while the app is talking = "let me speak now": stop the voice and listen at once.
+    if (speaking) {
+      stopClips();
+      stopSarvamVoice();
+      setAppTalking(false);
+      setHandsFree(true);
+      setTimeout(() => speechRef.current.start(), 150);
+      return;
+    }
     if (handsFree) {
       setHandsFree(false);
       speech.cancel?.();
@@ -330,7 +339,7 @@ export default function App() {
   useEffect(() => {
     if (!handsFree || demo || speech.listening || speech.interim || speaking) return undefined;
     if (speech.error && !/did not hear/i.test(speech.error)) return undefined; // mic blocked etc.: stop looping
-    const t = setTimeout(() => speechRef.current.start(), 900);
+    const t = setTimeout(() => speechRef.current.start(), 500);
     return () => clearTimeout(t);
   }, [handsFree, demo, speech.listening, speech.interim, speech.error, speaking]);
 
@@ -342,7 +351,7 @@ export default function App() {
     const needsRepeat = Object.values(st.card).some((f) => f.status === 'check');
     if (st.stage === 'capture' && Object.keys(st.card).length && !needsRepeat) readBack(st.card);
     await lastClip.current;
-    await wait(900); // let the speaker go quiet so the mic does not hear the app's own voice
+    await wait(500); // let the speaker go quiet so the mic does not hear the app's own voice
     st = stateRef.current;
     if (!autoMic || demoRef.current) return;
     const waitingForAnswer = st.stage === 'readback' || st.stage === 'correction' || (st.stage === 'capture' && needsRepeat);
@@ -599,7 +608,7 @@ export default function App() {
                 : speech.interim
                   ? `✍️ ${speech.interim}`
                   : speaking
-                    ? '🔊 Listen — the app is reading it back'
+                    ? '🔊 Reading back — tap the mic to speak now'
                     : stage === 'readback' || stage === 'correction'
                       ? '🎤 Now say “Haan” — or “Nahi” + the right number'
                       : stage === 'sent'

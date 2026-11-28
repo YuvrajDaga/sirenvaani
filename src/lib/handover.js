@@ -4,9 +4,15 @@ const ORDER = SECTIONS.flatMap((s) => s.keys);
 
 export const valuesOf = (card) => Object.fromEntries(Object.entries(card).map(([k, f]) => [k, f.value]));
 
-/** "BP 80 by 50. Pulse 128. ... Kya yeh sahi hai?" for the given keys (in card order). */
-export function readbackText(card, keys) {
-  const parts = ORDER.filter((k) => keys.includes(k) && card[k]).map((k) => spokenValue(k, card[k].value));
+// Short read-back (live): only the values that must be checked by ear. Words like "head injury" stay on screen.
+const SPOKEN_KEYS = ['sex', 'age', 'bp', 'pulse', 'spo2', 'eta'];
+
+/** "Male. Age 35. Blood pressure 80 by 50. Pulse 128. Oxygen 94. 8 minute mein. Kya yeh sahi hai?"
+ *  short=false reads every field (used by the recorded 30-second demo, whose voice clip says the full version). */
+export function readbackText(card, keys, { short = true } = {}) {
+  let use = ORDER.filter((k) => keys.includes(k) && card[k]);
+  if (short && use.some((k) => SPOKEN_KEYS.includes(k))) use = use.filter((k) => SPOKEN_KEYS.includes(k));
+  const parts = use.map((k) => spokenValue(k, card[k].value, short));
   return parts.length ? `${parts.join('. ')}. Kya yeh sahi hai?` : '';
 }
 

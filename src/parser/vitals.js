@@ -62,20 +62,20 @@ export function formatValue(key, value) {
 }
 
 /** Words the read-back voice speaks for each field. */
-export function spokenValue(key, value) {
+export function spokenValue(key, value, short = false) {
   switch (key) {
     case 'bp':
       return `Blood pressure ${value.sys} by ${value.dia}`;
     case 'pulse':
       return `Pulse ${value}`;
     case 'spo2':
-      return `Oxygen ${value} percent`;
+      return short ? `Oxygen ${value}` : `Oxygen ${value} percent`;
     case 'age':
       return `Age ${value}`;
     case 'sex':
       return value === 'F' ? 'Female' : 'Male';
     case 'eta':
-      return `Arriving in ${value} minutes`;
+      return short ? `${value} minute mein` : `Arriving in ${value} minutes`;
     case 'location':
       return value.replace('-', ' ');
     default:

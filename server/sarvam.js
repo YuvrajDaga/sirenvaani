@@ -28,7 +28,7 @@ export async function speak(text) {
     text,
     language_code: 'hi-IN',
     model: process.env.SARVAM_TTS_MODEL || 'bulbul:v3',
-    pace: Number(process.env.SARVAM_TTS_PACE || 1.1),
+    pace: Number(process.env.SARVAM_TTS_PACE || 1.25),
     speech_sample_rate: 16000,
   };
   if (process.env.SARVAM_SPEAKER) body.speaker = process.env.SARVAM_SPEAKER;

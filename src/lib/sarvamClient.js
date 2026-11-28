@@ -63,7 +63,7 @@ const SPEECH_LEVEL = 0.02; // lowest loudness that can count as speaking (raised
 const SPEECH_RUN_MS = 100; // a sound counts as speech after 100 ms (every spoken syllable is longer; a click is not).
 // Fixed level 0.02, the same that heard Yuvraj's voice before. (An "auto room-noise" level was tried on 28 Nov and
 // REMOVED: it measured the first 0.3 s, and people start talking at once, so it took their voice as noise.)
-const SILENCE_MS = 1200; // stop after this much quiet once speech started
+const SILENCE_MS = 1000; // stop after this much quiet once speech started
 const NO_SPEECH_MS = 9000;
 const MAX_MS = 20000; // hard stop well under Sarvam's 30 s limit (a timer, so it also works in a background tab)
 const MAX_EMPTY = 3; // after 3 noise-only recordings in a row, stop hands-free instead of looping
