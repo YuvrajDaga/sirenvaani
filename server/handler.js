@@ -12,7 +12,7 @@ function limited(req) {
   const list = (hits.get(ip) || []).filter((t) => now - t < 60_000);
   list.push(now);
   hits.set(ip, list);
-  return list.length > 30;
+  return list.length > 120; // a read-back is 2 voice requests; 120/min leaves room for real use, still blocks abuse
 }
 
 function send(res, code, obj) {

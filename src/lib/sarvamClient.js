@@ -40,7 +40,9 @@ function fetchVoice(text) {
 export async function sarvamSay(text) {
   stopSarvamVoice();
   const token = ++sayToken;
-  const parts = text.split(/(?<=[.?!])\s+/).filter(Boolean);
+  // 2 requests: the first sentence alone (so the voice starts fast), then all the rest in one go.
+  const all = text.split(/(?<=[.?!])\s+/).filter(Boolean);
+  const parts = all.length > 1 ? [all[0], all.slice(1).join(' ')] : all;
   const pending = parts.map(fetchVoice);
   for (const p of pending) {
     const url = await p;
