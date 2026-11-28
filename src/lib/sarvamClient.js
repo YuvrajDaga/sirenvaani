@@ -40,9 +40,11 @@ function fetchVoice(text) {
 export async function sarvamSay(text) {
   stopSarvamVoice();
   const token = ++sayToken;
-  // 2 requests: the first sentence alone (so the voice starts fast), then all the rest in one go.
+  // Small parts of 2 sentences, all requested at once: each is ready in under ~1 s, so the voice
+  // never stops in the middle (one long part took 2.5 s and left a silent gap after the first word).
   const all = text.split(/(?<=[.?!])\s+/).filter(Boolean);
-  const parts = all.length > 1 ? [all[0], all.slice(1).join(' ')] : all;
+  const parts = [];
+  for (let k = 0; k < all.length; k += 2) parts.push(all.slice(k, k + 2).join(' '));
   const pending = parts.map(fetchVoice);
   for (const p of pending) {
     const url = await p;
@@ -65,11 +67,11 @@ const SPEECH_LEVEL = 0.02; // lowest loudness that can count as speaking (raised
 const SPEECH_RUN_MS = 100; // a sound counts as speech after 100 ms (every spoken syllable is longer; a click is not).
 // Fixed level 0.02, the same that heard Yuvraj's voice before. (An "auto room-noise" level was tried on 28 Nov and
 // REMOVED: it measured the first 0.3 s, and people start talking at once, so it took their voice as noise.)
-// How long a pause ends a turn. Giving details: 2.0 s (people pause between readings: "BP assi by pachaas... pulse...").
+// How long a pause ends a turn. Giving details: 1.5 s (people pause between readings: "BP assi by pachaas... pulse...").
 // Answering "Haan" / a correction: 0.9 s, so the reply comes fast. The app sets this for each stage.
-let silenceMs = 2000;
+let silenceMs = 1500;
 export function setPauseForStage(stage) {
-  silenceMs = stage === 'readback' || stage === 'correction' ? 900 : 2000;
+  silenceMs = stage === 'readback' || stage === 'correction' ? 900 : 1500;
 }
 const NO_SPEECH_MS = 9000;
 const MAX_MS = 20000; // hard stop well under Sarvam's 30 s limit (a timer, so it also works in a background tab)

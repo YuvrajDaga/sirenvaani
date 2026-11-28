@@ -231,6 +231,9 @@ export default function App() {
       if (st === 'readback' || st === 'correction') {
         if (p.intent === 'confirm') return confirmAndSend();
         if (p.intent === 'denyAll') {
+          // Everything was wrong: clear the card so the old numbers are not read back again.
+          setCard({});
+          setLog([]);
           setStage('capture');
           setReadback('');
           return say('OK. Say all the patient details again.', 'Theek hai. Poori details dobara boliye.');
