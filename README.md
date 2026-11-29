@@ -5,6 +5,7 @@
 Build for Bharat 2026 (Scaler × Wispr Flow), Round 2 prototype.
 **Theme:** Healthcare access.
 
+- **Demo video (1:37):** https://youtu.be/P36HZmOBBNM
 - **Live link:** https://sirenvaani.vercel.app
 - **Start locally:** `docker compose up --build`, then open http://localhost:3000. **No keys needed.**
 
@@ -76,7 +77,7 @@ Measured on 30 Nov 2026 (server in Mumbai): Sarvam speech-to-text answered in **
 
 | Part | Used for | If it gets costly or stops |
 |---|---|---|
-| Sarvam AI (`saaras:v4` speech-to-text, `bulbul:v3` voice), **optional** | accurate Hinglish speech + natural read-back | The app automatically falls back to the browser's free speech recognition and pre-recorded voice clips. **Tested: the Docker build runs fully with no key.** |
+| Sarvam AI (`saaras:v4` speech-to-text, `bulbul:v3` voice), **optional** | accurate Hinglish speech + natural read-back | The app automatically uses Google Gemini (if its key is set), then the browser's free speech recognition and pre-recorded voice clips. **Tested 30 Nov 2026: a fresh copy from GitHub starts and shows the app with no key (the same start command as the Docker image).** |
 | Google Gemini (`gemini-flash-lite-latest`), **optional backup** | speech-to-text when Sarvam has no key or no credits | Switches on by itself; if it also stops, the app falls back to free browser speech. |
 | Browser Web Speech API | free speech-to-text fallback | The typing box always works (Wispr Flow or a keyboard can type into it). |
 | Our own rule-based parser (`src/parser/`) | turns words into numbers and fields | No AI model and no internet needed. It runs in the browser, so it costs nothing and is predictable: it never invents a value. |
