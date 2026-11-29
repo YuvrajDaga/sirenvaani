@@ -350,7 +350,7 @@ export default function App() {
       // Echo guard: if the mic picked up the app's own read-back from the speakers, ignore it and listen again.
       if (fromMic && /^\W*sahi\s*hai\W*$|haan ya nahi boliye|poori details dobara|naya patient\W*details boliye|kya\s*(?:yeh|ye)\s*sahi|क्या\s*(?:यह|ये)\s*सही|bhej diya|भेज दिया|kaunsa|कौनसा|कौन सा|sirf (?:woh|vo)|dobara boliye|saaf nahi suna/i.test(text)) {
         setHeard({ text, confidence, source: 'ignored: app voice heard by the mic' });
-        if (stateRef.current.stage !== 'sent') setTimeout(() => speechRef.current?.start(), 600);
+        if (stateRef.current.stage !== 'sent') setTimeout(() => speechRef.current?.start(), 150); // 30 Nov: was 600 ms; reopen fast so the first "Haan" is heard
         return;
       }
       setEr((list) => list.filter((h) => !h.example));
@@ -401,7 +401,7 @@ export default function App() {
   useEffect(() => {
     if (!handsFree || demo || speech.listening || speech.interim || speaking) return undefined;
     if (speech.error && !/did not hear/i.test(speech.error)) return undefined; // mic blocked etc.: stop looping
-    const t = setTimeout(() => speechRef.current.start(), 500);
+    const t = setTimeout(() => speechRef.current.start(), 150); // 30 Nov: was 500 ms; the mic opens right after the read-back, so "Haan" is caught the first time
     return () => clearTimeout(t);
   }, [handsFree, demo, speech.listening, speech.interim, speech.error, speaking]);
 
