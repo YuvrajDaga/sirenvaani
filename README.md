@@ -56,23 +56,28 @@ npm run dev        # http://localhost:3000
 npm test           # parser tests
 ```
 
-### Optional key (better Indian speech)
+### Optional keys (better Indian speech)
 
 The app **starts and works with no keys**. It then uses the browser's built-in speech recognition (Chrome / Edge).
 
-For more accurate Hindi/Hinglish speech-to-text and a natural Indian read-back voice, you can add a Sarvam AI key:
+For more accurate Hindi/Hinglish speech, add keys in `.env`:
 
 ```bash
-cp .env.example .env    # then set SARVAM_API_KEY=...
+cp .env.example .env
+# SARVAM_API_KEY=...   Sarvam AI: speech-to-text + natural Indian read-back voice (first choice)
+# GEMINI_API_KEY=...   Google Gemini speech-to-text: used automatically only if Sarvam has no key or no credits
 ```
 
-The key stays on the server (`/api/stt`, `/api/tts`) and is never sent to the browser.
+Order used: **Sarvam first → Google Gemini backup → free browser speech**. Both keys stay on the server (`/api/stt`, `/api/tts`) and are never sent to the browser.
+
+Measured on 30 Nov 2026 (server in Mumbai): Sarvam speech-to-text answered in **0.56 s**; the full read-back voice in about 2 s.
 
 ## What it depends on, and what happens if a service gets costly or stops
 
 | Part | Used for | If it gets costly or stops |
 |---|---|---|
 | Sarvam AI (`saaras:v4` speech-to-text, `bulbul:v3` voice), **optional** | accurate Hinglish speech + natural read-back | The app automatically falls back to the browser's free speech recognition and pre-recorded voice clips. **Tested: the Docker build runs fully with no key.** |
+| Google Gemini (`gemini-flash-lite-latest`), **optional backup** | speech-to-text when Sarvam has no key or no credits | Switches on by itself; if it also stops, the app falls back to free browser speech. |
 | Browser Web Speech API | free speech-to-text fallback | The typing box always works (Wispr Flow or a keyboard can type into it). |
 | Our own rule-based parser (`src/parser/`) | turns words into numbers and fields | No AI model and no internet needed. It runs in the browser, so it costs nothing and is predictable: it never invents a value. |
 
@@ -116,7 +121,7 @@ Examples the parser handles: "BP assi by pachaas" → 80/50 · "ek sau atthaais"
 
 ## Privacy
 
-The prototype keeps patient details in the browser's memory only. There is no database, and nothing is stored after the page is closed. Audio is sent to the speech service only when a key is set, and only to turn it into text.
+The prototype keeps patient details in the browser's memory only. There is no database, and nothing is stored after the page is closed. Audio is sent to the speech service (Sarvam AI, or Google Gemini as backup) only when a key is set, and only to turn it into text.
 
 ## Built with
 

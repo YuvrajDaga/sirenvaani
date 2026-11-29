@@ -91,11 +91,12 @@ const SPEECH_LEVEL = 0.02; // lowest loudness that can count as speaking (raised
 const SPEECH_RUN_MS = 100; // a sound counts as speech after 100 ms (every spoken syllable is longer; a click is not).
 // Fixed level 0.02, the same that heard Yuvraj's voice before. (An "auto room-noise" level was tried on 28 Nov and
 // REMOVED: it measured the first 0.3 s, and people start talking at once, so it took their voice as noise.)
-// How long a pause ends a turn. Giving details: 1.5 s (people pause between readings: "BP assi by pachaas... pulse...").
-// Answering "Haan" / a correction: 0.9 s, so the reply comes fast. The app sets this for each stage.
-let silenceMs = 1500;
+// How long a pause ends a turn (30 Nov 2026: shortened for speed, every second counts in an ambulance).
+// Giving details: 1.0 s (still enough for "BP assi by pachaas... pulse..."). Answering "Haan": 0.7 s.
+// A correction ("Nahi, BP nabbe by saath"): 0.9 s, because it is a full sentence. The app sets this for each stage.
+let silenceMs = 1000;
 export function setPauseForStage(stage) {
-  silenceMs = stage === 'readback' || stage === 'correction' ? 900 : 1500;
+  silenceMs = stage === 'readback' ? 700 : stage === 'correction' ? 900 : 1000;
 }
 const NO_SPEECH_MS = 9000;
 const MAX_MS = 20000; // hard stop well under Sarvam's 30 s limit (a timer, so it also works in a background tab)
